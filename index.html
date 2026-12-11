@@ -255,10 +255,14 @@
         </div>
 
         <!-- KPI Stats Bar -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
             <div class="text-[11px] font-medium text-slate-400">Unique Requests</div>
             <div id="kpiUniqueRequests" class="text-xl font-bold font-mono text-white mt-0.5">0</div>
+          </div>
+          <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
+            <div class="text-[11px] font-medium text-slate-400">Cross-Sheet Matches</div>
+            <div id="kpiCrossSheetMatches" class="text-xl font-bold font-mono text-cyan-400 mt-0.5">0</div>
           </div>
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
             <div class="text-[11px] font-medium text-slate-400">Matched Rows</div>
@@ -428,6 +432,7 @@
       problemSearchQuery: '',
       problemRowsCollapsed: false,
       totalMatchedRowCount: 0,
+      crossSheetMatchCount: 0,
       skippedRowCount: 0,
       currentView: 'master',  // 'master' | 'inspector'
       searchQuery: '',
@@ -457,6 +462,7 @@
       extractionRulesList: document.getElementById('extractionRulesList'),
       customRulesBadge: document.getElementById('customRulesBadge'),
       kpiUniqueRequests: document.getElementById('kpiUniqueRequests'),
+      kpiCrossSheetMatches: document.getElementById('kpiCrossSheetMatches'),
       kpiMatchedRows: document.getElementById('kpiMatchedRows'),
       kpiSkippedRows: document.getElementById('kpiSkippedRows'),
       kpiOutputCols: document.getElementById('kpiOutputCols'),
@@ -495,12 +501,23 @@
       /^crn$/i,
       /^crn[\s_-]*(no|num|number|id)?$/i,
       /^request[\s_-]*(no|num|number|id)$/i,
+      /^work[\s_-]*request[\s_-]*(no|num|number|id)?$/i,
+      /^service[\s_-]*request[\s_-]*(no|num|number|id)?$/i,
       /^req[\s_-]*(no|num|number|id)$/i,
       /^req$/i,
       /^request$/i
     ];
 
     const SUMMABLE_HEADER_PATTERN = /(hour|hrs|cost|qty|quantity|amount|total|price|duration|estimate)/i;
+
+    function cleanCellText(val) {
+      if (val === null || val === undefined) return '';
+      if (val instanceof Date && !Number.isNaN(val.getTime())) {
+        return val.toISOString().slice(0, 10);
+      }
+      // Replace non-breaking spaces (\u00A0) and zero-width spaces common in IFS exports
+      return String(val).replace(/[\u00A0\u200B-\u200D\uFEFF]/g, ' ').trim();
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -572,11 +589,10 @@
       const rows = [];
       for (let r = headerRowIndex + 1; r < matrix.length; r++) {
         const rawRow = matrix[r];
-        if (!rawRow || rawRow.every((c) => String(c ?? '').trim() === '')) continue;
+        if (!rawRow || rawRow.every((c) => cleanCellText(c) === '')) continue;
         const obj = { __sheetRowNum: r + 1 };
         headers.forEach((h, cIdx) => {
-          const val = rawRow[cIdx];
-          obj[h] = val === null || val === undefined ? '' : String(val).trim();
+          obj[h] = cleanCellText(rawRow[cIdx]);
         });
         rows.push(obj);
       }
@@ -644,6 +660,15 @@
           <option value="${escapeHtml(h)}" ${h === sheet.keyCol ? 'selected' : ''}>${escapeHtml(h)}</option>
         `).join('');
 
+        // Preview first 3 non-empty sample values from the currently selected Join Key column
+        const sampleVals = sheet.rows
+          .map((r) => cleanCellText(r[sheet.keyCol]))
+          .filter(Boolean)
+          .slice(0, 3);
+        const samplePreview = sampleVals.length
+          ? `Sample values: <span class="font-mono text-emerald-300">${escapeHtml(sampleVals.join(', '))}</span>`
+          : `<span class="text-amber-400">Warning: Selected column has no values</span>`;
+
         return `
           <div class="p-3 rounded-lg bg-slate-950/90 border ${sheet.included ? 'border-slate-800' : 'border-slate-800/40 opacity-60'} flex flex-col gap-2">
             <div class="flex items-start justify-between gap-2">
@@ -665,6 +690,9 @@
               <select data-key-sheet="${escapeHtml(sheet.id)}" class="flex-1 min-w-0 rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] font-mono text-indigo-300 focus:outline-none focus:border-indigo-500">
                 ${optionsHtml}
               </select>
+            </div>
+            <div class="text-[10px] text-slate-400 truncate">
+              ${samplePreview}
             </div>
           </div>
         `;
@@ -735,8 +763,12 @@
     }
 
     function normalizeSingleKey(rawToken, normMode) {
-      const trimmed = String(rawToken ?? '').trim();
+      let trimmed = cleanCellText(rawToken);
       if (!trimmed) return '';
+      // Strip trailing ".0" or ".00" from Excel float exports (e.g. "42.0" -> "42")
+      if (/^\d+\.0+$/.test(trimmed)) {
+        trimmed = trimmed.replace(/\.0+$/, '');
+      }
       if (normMode === 'strip_leading_zeros') {
         const stripped = trimmed.replace(/^0+/, '');
         return stripped === '' ? '0' : stripped;
@@ -748,10 +780,13 @@
     }
 
     function extractAndNormalizeKeys(rawVal, strictFourDigit, normMode) {
-      const raw = String(rawVal ?? '').trim();
+      let raw = cleanCellText(rawVal);
       if (!raw) {
         return { keys: [], reason: 'Blank join key cell' };
       }
+
+      // Normalize float strings like "42.0" before regex extraction so ".0" isn't read as a second ID "0"
+      raw = raw.replace(/\b(\d+)\.0+\b/g, '$1');
 
       if (strictFourDigit) {
         const digitGroups = raw.match(/\d+/g);
@@ -833,6 +868,7 @@
 
       state.problemRows = [];
       state.totalMatchedRowCount = 0;
+      state.crossSheetMatchCount = 0;
 
       if (!includedSheets.length) {
         state.mergedRows = [];
@@ -985,9 +1021,11 @@
       });
 
       const totalActiveSources = includedSheets.length;
+      let crossSheetMatches = 0;
 
       const mergedRows = sortedEntries.map((entry) => {
         const matchedSourceCount = entry.sources.size;
+        if (matchedSourceCount > 1) crossSheetMatches++;
         const isPresentInAll = totalActiveSources > 0 && matchedSourceCount === totalActiveSources;
 
         const outRow = {
@@ -1080,6 +1118,7 @@
       }
 
       state.currentPage = 1;
+      state.crossSheetMatchCount = crossSheetMatches;
       els.btnExportExcel.disabled = mergedRows.length === 0;
 
       updateKPIs();
@@ -1091,6 +1130,7 @@
 
     function updateKPIs() {
       els.kpiUniqueRequests.textContent = state.mergedRows.length.toLocaleString();
+      els.kpiCrossSheetMatches.textContent = state.crossSheetMatchCount.toLocaleString();
       els.kpiMatchedRows.textContent = state.totalMatchedRowCount.toLocaleString();
       els.kpiSkippedRows.textContent = state.skippedRowCount.toLocaleString();
       els.kpiOutputCols.textContent = state.enabledColumns.size.toLocaleString();
@@ -1557,6 +1597,7 @@
           const s = state.sheets.find((item) => item.id === keySheetId);
           if (s) {
             s.keyCol = e.target.value;
+            renderLoadedSheets();
             runMergeEngine();
           }
         }
