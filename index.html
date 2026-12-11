@@ -165,7 +165,7 @@
                 Drag &amp; drop multiple Excel or CSV sheets here, or <span class="text-cyan-400 underline underline-offset-4">browse files</span>
               </p>
               <p class="text-xs text-slate-400 mt-1">
-                Supports <span class="font-mono text-slate-300">.xlsx</span>, <span class="font-mono text-slate-300">.xls</span>, and <span class="font-mono text-slate-300">.csv</span> &bull; Automatically reads every tab &amp; detects <span class="font-mono text-cyan-300">Request No</span>
+                Supports <span class="font-mono text-slate-300">.xlsx</span>, <span class="font-mono text-slate-300">.xls</span>, and <span class="font-mono text-slate-300">.csv</span> &bull; Auto-detects <span class="font-mono text-cyan-300">Request No</span> / <span class="font-mono text-cyan-300">CRN/Req</span> (1–4 digit IDs)
               </p>
             </div>
           </div>
@@ -214,17 +214,28 @@
               <div>
                 <label for="cfgCaseNormalize" class="block font-medium text-slate-300 mb-1">Key Matching Normalization</label>
                 <select id="cfgCaseNormalize" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 text-xs">
-                  <option value="trim_upper">Trim &amp; Case-Insensitive (Recommended)</option>
-                  <option value="trim_exact">Trim Whitespace Only (Case-Sensitive)</option>
-                  <option value="strip_leading_zeros">Strip Leading Zeros (e.g. 00123 → 123)</option>
+                  <option value="strip_leading_zeros">Numeric 1–4 Digit Match (e.g. 0042 → 42)</option>
+                  <option value="trim_upper">Trim &amp; Case-Insensitive</option>
+                  <option value="trim_exact">Trim Whitespace Only (Exact)</option>
                 </select>
               </div>
+            </div>
+
+            <!-- Strict 1-4 Digit Identifier Validation Toggle -->
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input id="cfgStrictFourDigit" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded bg-slate-950 border-slate-600 text-cyan-500 focus:ring-cyan-500/40 shrink-0" />
+                <div>
+                  <span class="text-slate-200 font-medium block">Strict 1–4 digit numeric IDs only (auto-extract digits if prefixed, skip non-matching rows)</span>
+                  <span class="text-[11px] text-slate-400 block mt-0.5">Extracts 1–4 digit IDs from values like <span class="font-mono text-cyan-300">CRN-1042</span> or <span class="font-mono text-cyan-300">1042 / Task 1</span>; skips invalid/blank rows.</span>
+                </div>
+              </label>
             </div>
 
             <!-- Multi-Value Handling Mode -->
             <div>
               <label for="cfgMultiMode" class="block font-medium text-slate-300 mb-1">
-                When a <span class="font-mono text-cyan-300">Request No</span> Has Multiple Rows in a Sheet
+                When a <span class="font-mono text-cyan-300">Request No / CRN</span> Has Multiple Rows in a Sheet
               </label>
               <select id="cfgMultiMode" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 text-xs">
                 <option value="combine">Combine Unique Values in One Cell (Delimiter)</option>
@@ -332,7 +343,7 @@
 
       <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
         <div>
-          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Blank / Skipped Rows</p>
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Blank / Non-1–4 Digit Skipped</p>
           <p id="kpiSkippedRows" class="text-2xl font-bold font-mono text-amber-400 mt-1">0</p>
         </div>
         <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
@@ -443,14 +454,18 @@
       inspectedKeyNorm: ''
     };
 
-    // Priority regex patterns for auto-detecting the Request No column
+    // Priority regex patterns for auto-detecting the Request No / CRN/Req column
     const KEY_PATTERNS = [
+      /^crn\s*\/\s*req(?:uest)?(?:\s*(?:no\.?|number|id|#))?$/i,
+      /^req(?:uest)?\s*\/\s*crn(?:\s*(?:no\.?|number|id|#))?$/i,
+      /^crn[\s_-]*(?:no\.?|number|id|#)?$/i,
       /^request[\s_-]*no\.?$/i,
       /^request[\s_-]*number$/i,
       /^request[\s_-]*id$/i,
       /^req[\s_-]*no\.?$/i,
       /^req[\s_-]*#$/i,
       /^request[\s_-]*#$/i,
+      /^req\.?$/i,
       /^request$/i,
       /^wo[\s_-]*no\.?$/i,
       /^work[\s_-]*order$/i
@@ -471,6 +486,7 @@
 
       cfgKeyLabel: document.getElementById('cfgKeyLabel'),
       cfgCaseNormalize: document.getElementById('cfgCaseNormalize'),
+      cfgStrictFourDigit: document.getElementById('cfgStrictFourDigit'),
       cfgMultiMode: document.getElementById('cfgMultiMode'),
       cfgDelimiter: document.getElementById('cfgDelimiter'),
       delimiterWrapper: document.getElementById('delimiterWrapper'),
@@ -584,7 +600,7 @@
         });
 
         if (nonEmptyCount === 0) continue;
-        // Prefer rows with a known Request No header match and multiple text column headers
+        // Prefer rows with a known Request No / CRN/Req header match and multiple text column headers
         const score = (hasKeyMatch ? 100 : 0) + (stringCells * 2) + nonEmptyCount;
         if (score > bestScore) {
           bestScore = score;
@@ -620,7 +636,7 @@
         let hasAnyData = false;
 
         headers.forEach((h, cIdx) => {
-          const val = rawRow[cIdx] !== undefined && rawRow[cIdx] !== null ? String(rawRow[cIdx]).trim() : '';
+          const val = String(rawRow[cIdx] ?? '').trim();
           if (val !== '') hasAnyData = true;
           rowObj[h] = val;
         });
@@ -630,25 +646,21 @@
         }
       }
 
-      if (rows.length === 0) return null;
+      if (headers.length === 0 || rows.length === 0) return null;
 
-      // Auto-detect Join Key column
-      let detectedKey = headers[0];
-      for (const pattern of KEY_PATTERNS) {
-        const match = headers.find(h => pattern.test(h.trim()));
-        if (match) {
-          detectedKey = match;
-          break;
-        }
+      // Auto-detect join key column from headers
+      let detectedKeyCol = headers.find(h => KEY_PATTERNS.some(rx => rx.test(h)));
+      if (!detectedKeyCol) {
+        detectedKeyCol = headers.find(h => /crn|req/i.test(h)) || headers[0];
       }
 
-      const cleanFileBase = fileName.replace(/\.[^/.]+$/, '');
-      const displayName = cleanFileBase.toLowerCase() === sheetName.toLowerCase()
-        ? cleanFileBase
-        : `${cleanFileBase} › ${sheetName}`;
+      const cleanBaseName = fileName.replace(/\.[^.]+$/, '');
+      const displayName = sheetName.toLowerCase() === cleanBaseName.toLowerCase() || sheetName === 'Sheet1'
+        ? cleanBaseName
+        : `${cleanBaseName} › ${sheetName}`;
 
       return {
-        id: 'sh_' + Math.random().toString(36).slice(2, 10),
+        id: 'sheet_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
         fileName,
         sheetName,
         displayName,
@@ -656,289 +668,273 @@
         headerRowIndex: bestRowIdx + 1,
         headers,
         rows,
-        joinKeyCol: detectedKey
+        joinKeyCol: detectedKeyCol
       };
     }
 
     /**
-     * File Ingestion Handler
+     * Handle Dropped or Selected Spreadsheet Files
      */
     async function handleFiles(fileList) {
       const files = Array.from(fileList || []);
       if (files.length === 0) return;
 
-      let addedSheets = 0;
+      let addedSheetsCount = 0;
 
       for (const file of files) {
         try {
           const buffer = await file.arrayBuffer();
-          const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-
-          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
-            showToast(`No worksheets found in ${file.name}`, 'warn');
-            continue;
-          }
+          const workbook = XLSX.read(buffer, { type: 'array' });
 
           workbook.SheetNames.forEach(sheetName => {
             const ws = workbook.Sheets[sheetName];
             const parsed = parseWorksheetToStructuredData(ws, file.name, sheetName);
             if (parsed) {
               state.sheets.push(parsed);
-              addedSheets++;
+              addedSheetsCount++;
             }
           });
         } catch (err) {
-          console.error('Error reading file:', file.name, err);
-          showToast(`Failed to parse "${file.name}". Ensure it is a valid Excel or CSV file.`, 'error');
+          console.error(`Error reading ${file.name}:`, err);
+          showToast(`Failed to read "${file.name}". Ensure it is a valid Excel or CSV file.`, 'error');
         }
       }
 
-      if (addedSheets > 0) {
-        showToast(`Loaded ${addedSheets} worksheet(s) from ${files.length} file(s).`, 'success');
+      if (addedSheetsCount > 0) {
+        state.currentPage = 1;
         rebuildMergeAndRender(true);
+        showToast(`Imported ${addedSheetsCount} worksheet${addedSheetsCount === 1 ? '' : 's'} from ${files.length} file${files.length === 1 ? '' : 's'}.`, 'success');
       } else {
-        showToast('No usable data rows were found in the uploaded file(s).', 'warn');
+        showToast('No non-empty data tables were found in the uploaded file(s).', 'warn');
       }
     }
 
     /**
-     * Normalize Join Key according to user rule
+     * Extract & Normalize Join Key according to 1-4 digit validation & user rule.
+     * Returns { raw: string, norm: string } if valid, or null if blank / invalid.
      */
-    function normalizeKey(rawKey) {
-      const str = String(rawKey ?? '').trim();
-      if (!str) return '';
-      const mode = els.cfgCaseNormalize.value;
-      if (mode === 'trim_exact') return str;
-      if (mode === 'strip_leading_zeros') {
-        return str.replace(/^0+(?=\d)/, '').toUpperCase();
+    function extractAndNormalizeKey(cellValue) {
+      const str = String(cellValue ?? '').trim();
+      if (!str) return null;
+
+      const strictFourDigit = els.cfgStrictFourDigit ? els.cfgStrictFourDigit.checked : true;
+      const normMode = els.cfgCaseNormalize ? els.cfgCaseNormalize.value : 'strip_leading_zeros';
+
+      if (strictFourDigit) {
+        // Must contain a standalone 1-4 digit numeric identifier (not part of a 5+ digit number)
+        const match = str.match(/(?<!\d)(\d{1,4})(?!\d)/);
+        if (!match) return null;
+        const digits = match[1];
+        const stripped = String(parseInt(digits, 10));
+        return {
+          raw: stripped,
+          norm: normMode === 'trim_exact' ? digits : stripped
+        };
       }
-      return str.toUpperCase();
+
+      let norm = str;
+      if (normMode === 'strip_leading_zeros' && /^\d+$/.test(str)) {
+        norm = String(parseInt(str, 10));
+      } else if (normMode === 'trim_upper') {
+        norm = str.toUpperCase();
+      }
+
+      return { raw: str, norm };
     }
 
     /**
      * Core Relational Merge Engine
-     * Joins all enabled sheets around their chosen Request No column.
+     * Joins all enabled sheets by normalized Request No / CRN/Req key.
      */
-    function runMergeEngine(resetColumnSelection = false) {
-      const activeSheets = state.sheets.filter(s => s.enabled);
+    function rebuildMergeAndRender(resetColumnSelection = false) {
+      const enabledSheets = state.sheets.filter(s => s.enabled);
       const multiMode = els.cfgMultiMode.value;
       const colNaming = els.cfgColNaming.value;
       const sumNumeric = els.cfgSumNumeric.checked;
-      const rawDelimiter = els.cfgDelimiter.value;
-      const delimiter = rawDelimiter === '\\n' ? '\n' : rawDelimiter;
+      const rawDelimiter = els.cfgDelimiter.value === '\\n' ? '\n' : els.cfgDelimiter.value;
 
-      if (activeSheets.length === 0) {
-        state.mergedHeaders = [];
-        state.selectedColumns.clear();
-        state.mergedRows = [];
-        state.skippedBlankRows = 0;
-        return;
-      }
+      els.delimiterWrapper.style.opacity = multiMode === 'combine' ? '1' : '0.45';
+      els.cfgDelimiter.disabled = multiMode !== 'combine';
 
-      // 1. Detect column name collisions across sheets (excluding each sheet's joinKeyCol)
-      const colFrequency = new Map();
-      activeSheets.forEach(sheet => {
-        const uniqueSheetCols = new Set(sheet.headers.filter(h => h !== sheet.joinKeyCol));
-        uniqueSheetCols.forEach(col => {
-          colFrequency.set(col, (colFrequency.get(col) || 0) + 1);
+      // Count non-key column names across active sheets to determine collisions
+      const nameCounts = new Map();
+      enabledSheets.forEach(sheet => {
+        sheet.headers.forEach(h => {
+          if (h === sheet.joinKeyCol) return;
+          nameCounts.set(h, (nameCounts.get(h) || 0) + 1);
         });
       });
 
-      // Helper to resolve output column base name for a given sheet + source column
-      const getOutputBaseColName = (sheet, srcCol) => {
-        if (colNaming === 'always_prefix') {
-          return `[${sheet.displayName}] ${srcCol}`;
-        }
-        if (colNaming === 'merge_same') {
-          return srcCol;
-        }
-        // smart_prefix (default): prefix only if another sheet also has this column name
-        if ((colFrequency.get(srcCol) || 0) > 1) {
-          return `[${sheet.displayName}] ${srcCol}`;
-        }
-        return srcCol;
-      };
-
-      // 2. Group rows by normalized Request No
-      const requestMap = new Map(); // normKey -> { _keyRaw, _keyNorm, colValues: Map<baseCol, string[]>, _bySource: {} }
-      let skippedBlank = 0;
-
-      // Track column ordering cleanly as encountered across sheets
-      const orderedBaseCols = [];
-      const seenBaseCols = new Set();
-
-      activeSheets.forEach(sheet => {
+      // Map each sheet's non-key headers to resolved output column names
+      const sheetHeaderMaps = new Map();
+      enabledSheets.forEach(sheet => {
+        const hMap = new Map();
         sheet.headers.forEach(h => {
           if (h === sheet.joinKeyCol) return;
-          const outCol = getOutputBaseColName(sheet, h);
-          if (!seenBaseCols.has(outCol)) {
-            seenBaseCols.add(outCol);
-            orderedBaseCols.push(outCol);
+          let outName = h;
+          if (colNaming === 'always_prefix') {
+            outName = `[${sheet.displayName}] ${h}`;
+          } else if (colNaming === 'smart_prefix' && (nameCounts.get(h) || 0) > 1) {
+            outName = `[${sheet.displayName}] ${h}`;
           }
+          hMap.set(h, outName);
         });
+        sheetHeaderMaps.set(sheet.id, hMap);
+      });
 
+      // Index records by normalized key
+      const recordMap = new Map();
+      let skippedCount = 0;
+
+      enabledSheets.forEach(sheet => {
+        const hMap = sheetHeaderMaps.get(sheet.id);
         sheet.rows.forEach(row => {
-          const rawKey = String(row[sheet.joinKeyCol] ?? '').trim();
-          const normKey = normalizeKey(rawKey);
-
-          if (!normKey) {
-            skippedBlank++;
+          const parsedKey = extractAndNormalizeKey(row[sheet.joinKeyCol]);
+          if (!parsedKey) {
+            skippedCount++;
             return;
           }
 
-          if (!requestMap.has(normKey)) {
-            requestMap.set(normKey, {
-              _keyRaw: rawKey,
-              _keyNorm: normKey,
-              colValues: new Map(),
-              _bySource: {}
+          if (!recordMap.has(parsedKey.norm)) {
+            recordMap.set(parsedKey.norm, {
+              _keyRaw: parsedKey.raw,
+              _keyNorm: parsedKey.norm,
+              _bySource: new Map(),
+              _colValues: new Map()
             });
           }
 
-          const record = requestMap.get(normKey);
-
-          // Store raw source row for the Single Request Inspector
-          if (!record._bySource[sheet.id]) {
-            record._bySource[sheet.id] = [];
+          const rec = recordMap.get(parsedKey.norm);
+          if (!rec._bySource.has(sheet.id)) {
+            rec._bySource.set(sheet.id, []);
           }
-          record._bySource[sheet.id].push(row);
+          rec._bySource.get(sheet.id).push(row);
 
-          // Collect associated column values
-          sheet.headers.forEach(h => {
-            if (h === sheet.joinKeyCol) return;
-            const val = String(row[h] ?? '').trim();
+          hMap.forEach((outCol, origCol) => {
+            const val = String(row[origCol] ?? '').trim();
             if (val === '') return;
-
-            const outCol = getOutputBaseColName(sheet, h);
-            if (!record.colValues.has(outCol)) {
-              record.colValues.set(outCol, []);
+            if (!rec._colValues.has(outCol)) {
+              rec._colValues.set(outCol, []);
             }
-            record.colValues.get(outCol).push(val);
+            rec._colValues.get(outCol).push(val);
           });
         });
       });
 
-      // 3. Determine final output column list (handling "expand" mode numbered columns if chosen)
-      const finalHeaders = [];
-      const maxExpansionPerCol = new Map();
+      // Determine final ordered output columns (handling horizontal expansion if selected)
+      const allOutputColsSet = new Set();
+      enabledSheets.forEach(sheet => {
+        sheetHeaderMaps.get(sheet.id).forEach(outCol => {
+          if (multiMode !== 'expand') {
+            allOutputColsSet.add(outCol);
+          }
+        });
+      });
 
       if (multiMode === 'expand') {
-        orderedBaseCols.forEach(baseCol => {
-          let maxCount = 1;
-          requestMap.forEach(rec => {
-            const vals = rec.colValues.get(baseCol);
-            if (vals && vals.length > maxCount) {
-              // If sumNumeric is enabled and all values are numeric, don't expand—sum instead
-              const allNumeric = sumNumeric && vals.every(v => !isNaN(Number(v.replace(/,/g, ''))));
-              if (!allNumeric) {
-                maxCount = vals.length;
+        const maxCounts = new Map();
+        recordMap.forEach(rec => {
+          rec._colValues.forEach((vals, outCol) => {
+            const uniqueVals = Array.from(new Set(vals));
+            const prev = maxCounts.get(outCol) || 1;
+            if (uniqueVals.length > prev) maxCounts.set(outCol, uniqueVals.length);
+          });
+        });
+
+        enabledSheets.forEach(sheet => {
+          sheetHeaderMaps.get(sheet.id).forEach(outCol => {
+            const count = maxCounts.get(outCol) || 1;
+            if (count <= 1) {
+              allOutputColsSet.add(outCol);
+            } else {
+              for (let i = 1; i <= count; i++) {
+                allOutputColsSet.add(`${outCol}_${i}`);
               }
             }
           });
-          maxExpansionPerCol.set(baseCol, maxCount);
-          if (maxCount === 1) {
-            finalHeaders.push(baseCol);
-          } else {
-            for (let i = 1; i <= maxCount; i++) {
-              finalHeaders.push(`${baseCol}_${i}`);
-            }
-          }
         });
-      } else {
-        orderedBaseCols.forEach(baseCol => finalHeaders.push(baseCol));
       }
 
-      // 4. Materialize flattened output rows
-      const materializedRows = [];
+      const newHeaders = Array.from(allOutputColsSet);
+      if (resetColumnSelection || state.selectedColumns.size === 0) {
+        state.selectedColumns = new Set(newHeaders);
+      } else {
+        // Keep existing selections and auto-include any newly discovered columns
+        const prevSet = new Set(state.mergedHeaders);
+        newHeaders.forEach(h => {
+          if (!prevSet.has(h)) state.selectedColumns.add(h);
+        });
+        Array.from(state.selectedColumns).forEach(h => {
+          if (!allOutputColsSet.has(h)) state.selectedColumns.delete(h);
+        });
+      }
+      state.mergedHeaders = newHeaders;
 
-      requestMap.forEach(rec => {
-        const flatRow = {
+      // Build flattened row objects sorted naturally by Request No
+      const sortedRecords = Array.from(recordMap.values()).sort((a, b) =>
+        a._keyRaw.localeCompare(b._keyRaw, undefined, { numeric: true, sensitivity: 'base' })
+      );
+
+      state.mergedRows = sortedRecords.map(rec => {
+        const flat = {
           _keyRaw: rec._keyRaw,
           _keyNorm: rec._keyNorm,
           _bySource: rec._bySource
         };
 
-        orderedBaseCols.forEach(baseCol => {
-          const vals = rec.colValues.get(baseCol) || [];
-          if (vals.length === 0) {
-            if (multiMode === 'expand' && (maxExpansionPerCol.get(baseCol) || 1) > 1) {
-              const count = maxExpansionPerCol.get(baseCol);
-              for (let i = 1; i <= count; i++) flatRow[`${baseCol}_${i}`] = '';
-            } else {
-              flatRow[baseCol] = '';
-            }
-            return;
-          }
-
-          // Check numeric aggregation if enabled
+        rec._colValues.forEach((vals, outCol) => {
+          // Optional numeric summation
           if (sumNumeric && vals.length > 1) {
-            const parsedNums = vals.map(v => Number(v.replace(/[$,]/g, '')));
-            if (parsedNums.every(n => !isNaN(n) && isFinite(n))) {
-              const total = parsedNums.reduce((acc, n) => acc + n, 0);
-              // Round cleanly to avoid floating-point artifacts
-              const rounded = Math.round(total * 10000) / 10000;
-              if (multiMode === 'expand' && (maxExpansionPerCol.get(baseCol) || 1) > 1) {
-                flatRow[`${baseCol}_1`] = rounded;
+            const nums = vals.map(v => Number(v.replace(/[$,]/g, '')));
+            if (nums.every(n => !isNaN(n) && isFinite(n))) {
+              const total = nums.reduce((acc, n) => acc + n, 0);
+              const formatted = Number.isInteger(total) ? String(total) : total.toFixed(2).replace(/\.00$/, '');
+              if (multiMode === 'expand') {
+                flat[outCol] = formatted;
               } else {
-                flatRow[baseCol] = rounded;
+                flat[outCol] = formatted;
               }
               return;
             }
           }
 
+          const uniqueVals = Array.from(new Set(vals));
           if (multiMode === 'first') {
-            flatRow[baseCol] = vals[0];
+            flat[outCol] = uniqueVals[0] ?? '';
           } else if (multiMode === 'expand') {
-            const count = maxExpansionPerCol.get(baseCol) || 1;
-            if (count === 1) {
-              flatRow[baseCol] = vals[0];
+            if (uniqueVals.length === 1 && newHeaders.includes(outCol)) {
+              flat[outCol] = uniqueVals[0];
             } else {
-              for (let i = 1; i <= count; i++) {
-                flatRow[`${baseCol}_${i}`] = vals[i - 1] ?? '';
-              }
+              uniqueVals.forEach((v, idx) => {
+                flat[`${outCol}_${idx + 1}`] = v;
+              });
             }
           } else {
-            // 'combine': Deduplicate while preserving insertion order
-            const uniqueVals = Array.from(new Set(vals));
-            flatRow[baseCol] = uniqueVals.join(delimiter);
+            flat[outCol] = uniqueVals.join(rawDelimiter);
           }
         });
 
-        materializedRows.push(flatRow);
+        return flat;
       });
 
-      // Natural sort by Request No (so REQ-2 comes before REQ-10)
-      materializedRows.sort((a, b) =>
-        a._keyRaw.localeCompare(b._keyRaw, undefined, { numeric: true, sensitivity: 'base' })
-      );
+      state.skippedBlankRows = skippedCount;
 
-      // Update selected columns set
-      const prevSelected = new Set(state.selectedColumns);
-      state.mergedHeaders = finalHeaders;
-      if (resetColumnSelection || prevSelected.size === 0) {
-        state.selectedColumns = new Set(finalHeaders);
-      } else {
-        const nextSelected = new Set();
-        finalHeaders.forEach(h => {
-          if (prevSelected.has(h)) nextSelected.add(h);
-        });
-        // If all previously selected columns vanished due to mode change, select all
-        state.selectedColumns = nextSelected.size > 0 ? nextSelected : new Set(finalHeaders);
-      }
-
-      state.mergedRows = materializedRows;
-      state.skippedBlankRows = skippedBlank;
+      renderSheetsList();
+      renderColumnFilterUI();
+      updateKPIs();
+      renderConsolidatedTable();
+      renderInspectorOptions();
     }
 
     /**
-     * Render Loaded Sheets List
+     * Render Loaded Worksheets List
      */
-    function renderLoadedSheets() {
-      const count = state.sheets.length;
-      els.sheetCountBadge.textContent = `${count} ${count === 1 ? 'sheet' : 'sheets'}`;
-      els.btnClearAll.classList.toggle('hidden', count === 0);
+    function renderSheetsList() {
+      els.sheetCountBadge.textContent = `${state.sheets.length} sheet${state.sheets.length === 1 ? '' : 's'}`;
+      els.btnClearAll.classList.toggle('hidden', state.sheets.length === 0);
+      els.btnExportExcel.disabled = state.mergedRows.length === 0;
 
-      if (count === 0) {
+      if (state.sheets.length === 0) {
         els.loadedSheetsList.innerHTML = `
           <div class="p-8 text-center text-slate-500 text-xs">
             No spreadsheets loaded yet. Drop your files above or click <strong class="text-slate-400">Load Sample Data</strong> to see it in action.
@@ -947,96 +943,87 @@
       }
 
       els.loadedSheetsList.innerHTML = state.sheets.map(sheet => {
-        const optionsHtml = sheet.headers.map(h => `
-          <option value="${escapeHtml(h)}" ${h === sheet.joinKeyCol ? 'selected' : ''}>${escapeHtml(h)}</option>
-        `).join('');
+        const optionsHtml = sheet.headers.map(h =>
+          `<option value="${escapeHtml(h)}" ${h === sheet.joinKeyCol ? 'selected' : ''}>${escapeHtml(h)}</option>`
+        ).join('');
 
         return `
-          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-850/50 transition ${sheet.enabled ? '' : 'opacity-50'}">
-            <div class="flex items-start gap-3 min-w-0">
-              <input type="checkbox" data-action="toggle-sheet" data-id="${sheet.id}" ${sheet.enabled ? 'checked' : ''}
-                class="mt-1 w-4 h-4 rounded bg-slate-950 border-slate-600 text-cyan-500 focus:ring-cyan-500/40 cursor-pointer" />
+          <div class="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-800/40 transition">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <input type="checkbox" data-action="toggle-sheet" data-id="${escapeHtml(sheet.id)}" ${sheet.enabled ? 'checked' : ''}
+                class="w-4 h-4 rounded bg-slate-950 border-slate-600 text-cyan-500 focus:ring-cyan-500/40 cursor-pointer shrink-0" />
               <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-xs font-semibold text-slate-100 truncate" title="${escapeHtml(sheet.fileName)}">${escapeHtml(sheet.displayName)}</span>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
-                    ${sheet.rows.length.toLocaleString()} rows
-                  </span>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800/60 text-slate-400">
-                    ${sheet.headers.length} cols
-                  </span>
-                </div>
-                <p class="text-[11px] text-slate-500 truncate mt-0.5">File: ${escapeHtml(sheet.fileName)} (Header row #${sheet.headerRowIndex})</p>
+                <p class="text-xs font-semibold text-slate-100 truncate" title="${escapeHtml(sheet.displayName)}">${escapeHtml(sheet.displayName)}</p>
+                <p class="text-[11px] font-mono text-slate-400 mt-0.5">
+                  ${sheet.rows.length} rows &bull; ${sheet.headers.length} cols &bull; Header row #${sheet.headerRowIndex}
+                </p>
               </div>
             </div>
 
-            <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
-              <label class="text-[11px] text-slate-400 whitespace-nowrap">Join Key:</label>
-              <select data-action="change-key" data-id="${sheet.id}"
-                class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-cyan-300 font-mono text-xs max-w-[175px]">
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] text-slate-400">Key Col:</label>
+              <select data-action="change-key" data-id="${escapeHtml(sheet.id)}"
+                class="px-2.5 py-1 rounded-md bg-slate-950 border border-slate-700 text-cyan-300 font-mono text-[11px] focus:border-cyan-500 focus:outline-none max-w-[160px]">
                 ${optionsHtml}
               </select>
-              <button type="button" data-action="remove-sheet" data-id="${sheet.id}" title="Remove worksheet"
-                class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition cursor-pointer">
+              <button type="button" data-action="remove-sheet" data-id="${escapeHtml(sheet.id)}" title="Remove sheet"
+                class="p-1.5 rounded-md text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 transition cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>
               </button>
             </div>
-          </div>
-        `;
+          </div>`;
       }).join('');
     }
 
     /**
-     * Render Column Filter Checkboxes
+     * Render Output Column Filter Checkboxes
      */
-    function renderColumnFilter() {
+    function renderColumnFilterUI() {
       const total = state.mergedHeaders.length;
-      const selected = state.selectedColumns.size;
-      els.colFilterCountBadge.textContent = `${selected} / ${total}`;
+      const active = state.selectedColumns.size;
+      els.colFilterCountBadge.textContent = `${active} / ${total}`;
 
       if (total === 0) {
         els.colFilterCheckboxes.innerHTML = `<p class="text-slate-500 text-[11px] col-span-2">Load sheets to select output columns.</p>`;
         return;
       }
 
-      const q = els.colFilterSearch.value.trim().toLowerCase();
-      const filtered = q
-        ? state.mergedHeaders.filter(h => h.toLowerCase().includes(q))
-        : state.mergedHeaders;
+      const filterText = els.colFilterSearch.value.trim().toLowerCase();
+      const filtered = state.mergedHeaders.filter(h => h.toLowerCase().includes(filterText));
 
       if (filtered.length === 0) {
-        els.colFilterCheckboxes.innerHTML = `<p class="text-slate-500 text-[11px] col-span-2">No columns match "${escapeHtml(q)}".</p>`;
+        els.colFilterCheckboxes.innerHTML = `<p class="text-slate-500 text-[11px] col-span-2">No columns match "${escapeHtml(filterText)}".</p>`;
         return;
       }
 
       els.colFilterCheckboxes.innerHTML = filtered.map(col => `
-        <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800/70 cursor-pointer text-[11px] text-slate-300 truncate" title="${escapeHtml(col)}">
+        <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800/70 cursor-pointer text-[11px] text-slate-300 truncate">
           <input type="checkbox" data-col-toggle="${escapeHtml(col)}" ${state.selectedColumns.has(col) ? 'checked' : ''}
-            class="w-3.5 h-3.5 rounded bg-slate-900 border-slate-600 text-cyan-500 focus:ring-0 shrink-0" />
-          <span class="truncate">${escapeHtml(col)}</span>
+            class="w-3.5 h-3.5 rounded bg-slate-950 border-slate-600 text-cyan-500 shrink-0" />
+          <span class="truncate" title="${escapeHtml(col)}">${escapeHtml(col)}</span>
         </label>
       `).join('');
     }
 
     /**
-     * Update KPI Summary Cards
+     * Update Top KPI Cards
      */
-    function renderKPIs() {
+    function updateKPIs() {
       const activeSources = state.sheets.filter(s => s.enabled).length;
+      const activeColsCount = state.mergedHeaders.filter(h => state.selectedColumns.has(h)).length;
+
       els.kpiUniqueRequests.textContent = state.mergedRows.length.toLocaleString();
       els.kpiActiveSources.textContent = activeSources.toLocaleString();
-      els.kpiOutputColumns.textContent = (state.mergedRows.length > 0 ? state.selectedColumns.size + 1 : 0).toLocaleString();
+      els.kpiOutputColumns.textContent = (state.mergedRows.length > 0 ? activeColsCount + 1 : 0).toLocaleString();
       els.kpiSkippedRows.textContent = state.skippedBlankRows.toLocaleString();
-
-      els.btnExportExcel.disabled = state.mergedRows.length === 0;
     }
 
     /**
-     * Get Search-Filtered Merged Rows
+     * Get Filtered Rows based on Search Input
      */
-    function getFilteredRows() {
+    function getFilteredMergedRows() {
       const q = state.searchQuery.trim().toLowerCase();
       if (!q) return state.mergedRows;
 
@@ -1048,33 +1035,23 @@
     }
 
     /**
-     * Render Consolidated Data Table (Tab 1)
+     * Render Consolidated Table Preview with Pagination
      */
     function renderConsolidatedTable() {
-      const keyHeader = els.cfgKeyLabel.value.trim() || 'Request No';
-      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
-      const filteredRows = getFilteredRows();
-
       if (state.mergedRows.length === 0) {
-        els.previewBadge.textContent = 'Showing 0 of 0';
         els.paginationBar.classList.add('hidden');
+        els.previewBadge.textContent = 'Showing 0 of 0';
         els.tableContainer.innerHTML = `
           <div class="p-14 text-center space-y-2">
             <p class="text-sm font-medium text-slate-400">Your consolidated Excel table will appear here</p>
-            <p class="text-xs text-slate-500">Every unique <span class="font-mono text-slate-400">${escapeHtml(keyHeader)}</span> becomes a row, with all associated fields from every sheet filled across columns.</p>
+            <p class="text-xs text-slate-500">Every unique <span class="font-mono text-slate-400">Request No / CRN</span> becomes a row, with all associated fields from every sheet filled across columns.</p>
           </div>`;
         return;
       }
 
-      if (filteredRows.length === 0) {
-        els.previewBadge.textContent = `Showing 0 of ${state.mergedRows.length.toLocaleString()}`;
-        els.paginationBar.classList.add('hidden');
-        els.tableContainer.innerHTML = `
-          <div class="p-12 text-center text-xs text-slate-400">
-            No matching requests found for <span class="font-mono text-cyan-300">"${escapeHtml(state.searchQuery)}"</span>.
-          </div>`;
-        return;
-      }
+      const keyLabel = els.cfgKeyLabel.value.trim() || 'Request No';
+      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
+      const filteredRows = getFilteredMergedRows();
 
       const totalPages = Math.max(1, Math.ceil(filteredRows.length / state.pageSize));
       if (state.currentPage > totalPages) state.currentPage = totalPages;
@@ -1082,248 +1059,208 @@
       const startIdx = (state.currentPage - 1) * state.pageSize;
       const pageRows = filteredRows.slice(startIdx, startIdx + state.pageSize);
 
-      els.previewBadge.textContent = `Showing ${startIdx + 1}–${startIdx + pageRows.length} of ${filteredRows.length.toLocaleString()}`;
-
-      // Render pagination bar if more than 1 page
-      if (totalPages > 1) {
-        els.paginationBar.classList.remove('hidden');
-        els.paginationText.textContent = `Page ${state.currentPage} of ${totalPages} (${filteredRows.length.toLocaleString()} requests)`;
-        els.btnPrevPage.disabled = state.currentPage <= 1;
-        els.btnNextPage.disabled = state.currentPage >= totalPages;
-      } else {
-        els.paginationBar.classList.add('hidden');
-      }
+      els.previewBadge.textContent = `Showing ${pageRows.length} of ${filteredRows.length}`;
+      els.paginationBar.classList.remove('hidden');
+      els.paginationText.textContent = `Page ${state.currentPage} of ${totalPages} (${filteredRows.length} requests)`;
+      els.btnPrevPage.disabled = state.currentPage <= 1;
+      els.btnNextPage.disabled = state.currentPage >= totalPages;
 
       const theadHtml = `
         <thead>
-          <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-            <th class="px-4 py-3 whitespace-nowrap font-mono text-cyan-300">${escapeHtml(keyHeader)}</th>
-            ${activeCols.map(col => `<th class="px-4 py-3 whitespace-nowrap">${escapeHtml(col)}</th>`).join('')}
+          <tr>
+            <th class="px-4 py-3 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-cyan-300 whitespace-nowrap">
+              ${escapeHtml(keyLabel)}
+            </th>
+            ${activeCols.map(col => `
+              <th class="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300 whitespace-nowrap">
+                ${escapeHtml(col)}
+              </th>
+            `).join('')}
           </tr>
-        </thead>
-      `;
+        </thead>`;
 
       const tbodyHtml = `
         <tbody class="divide-y divide-slate-800/70 text-xs">
           ${pageRows.map(row => `
             <tr class="transition-colors">
-              <td class="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-cyan-300">
-                <button type="button" data-inspect-key="${escapeHtml(row._keyNorm)}" class="hover:underline text-left cursor-pointer" title="Inspect all associated records for ${escapeHtml(row._keyRaw)}">
+              <td class="px-4 py-2.5 font-mono font-semibold text-cyan-400 whitespace-nowrap">
+                <button type="button" data-inspect-key="${escapeHtml(row._keyNorm)}" class="hover:underline cursor-pointer" title="Inspect all records for ${escapeHtml(row._keyRaw)}">
                   ${escapeHtml(row._keyRaw)}
                 </button>
               </td>
               ${activeCols.map(col => {
-                const val = row[col];
-                const isEmpty = val === '' || val === null || val === undefined;
-                return `<td class="px-4 py-2.5 max-w-[320px] truncate ${isEmpty ? 'text-slate-600' : 'text-slate-200'}" title="${escapeHtml(val)}">${isEmpty ? '—' : escapeHtml(val)}</td>`;
+                const val = row[col] ?? '';
+                const isEmpty = val === '';
+                return `
+                  <td class="px-4 py-2.5 whitespace-pre-wrap max-w-xs ${isEmpty ? 'text-slate-600' : 'text-slate-200'}">
+                    ${isEmpty ? '—' : escapeHtml(val)}
+                  </td>`;
               }).join('')}
             </tr>
           `).join('')}
-        </tbody>
-      `;
+        </tbody>`;
 
       els.tableContainer.innerHTML = `<table class="consolidated-table w-full border-collapse">${theadHtml}${tbodyHtml}</table>`;
     }
 
     /**
-     * Render Single Request Inspector (Tab 2)
+     * Render Single Request Inspector Dropdown & Cards
      */
-    function renderInspector() {
-      const rows = getFilteredRows();
-
-      if (rows.length === 0) {
-        els.inspectorSelect.innerHTML = `<option value="">-- No Requests Available --</option>`;
+    function renderInspectorOptions() {
+      if (state.mergedRows.length === 0) {
+        els.inspectorSelect.innerHTML = `<option value="">-- No Requests Loaded --</option>`;
         els.inspectorMeta.textContent = '0 matching sources';
         els.inspectorCards.innerHTML = `
           <div class="col-span-full p-10 text-center text-xs text-slate-500">
-            Load spreadsheets and select a <span class="font-mono text-slate-400">Request No</span> to inspect all associated data points grouped by source sheet.
+            Load spreadsheets and select a <span class="font-mono text-slate-400">Request No / CRN</span> to inspect all associated data points grouped by source sheet.
           </div>`;
         return;
       }
 
-      // Ensure inspectedKeyNorm is valid in current filtered set
-      let currentIndex = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
-      if (currentIndex === -1) {
-        currentIndex = 0;
-        state.inspectedKeyNorm = rows[0]._keyNorm;
+      if (!state.inspectedKeyNorm || !state.mergedRows.some(r => r._keyNorm === state.inspectedKeyNorm)) {
+        state.inspectedKeyNorm = state.mergedRows[0]._keyNorm;
       }
 
-      els.inspectorSelect.innerHTML = rows.map(r => `
-        <option value="${escapeHtml(r._keyNorm)}" ${r._keyNorm === state.inspectedKeyNorm ? 'selected' : ''}>
-          ${escapeHtml(r._keyRaw)}
-        </option>
-      `).join('');
+      els.inspectorSelect.innerHTML = state.mergedRows.map(r =>
+        `<option value="${escapeHtml(r._keyNorm)}" ${r._keyNorm === state.inspectedKeyNorm ? 'selected' : ''}>${escapeHtml(r._keyRaw)}</option>`
+      ).join('');
 
-      const activeRecord = rows[currentIndex];
-      const activeSheets = state.sheets.filter(s => s.enabled);
-      const matchedSheets = activeSheets.filter(s => activeRecord._bySource[s.id] && activeRecord._bySource[s.id].length > 0);
+      renderInspectorCards();
+    }
 
-      els.inspectorMeta.textContent = `Found in ${matchedSheets.length} of ${activeSheets.length} active sheet(s) • Record ${currentIndex + 1} of ${rows.length}`;
-      els.btnInspectorPrev.disabled = currentIndex <= 0;
-      els.btnInspectorNext.disabled = currentIndex >= rows.length - 1;
+    function renderInspectorCards() {
+      const rec = state.mergedRows.find(r => r._keyNorm === state.inspectedKeyNorm);
+      if (!rec) return;
 
-      if (matchedSheets.length === 0) {
-        els.inspectorCards.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-500">No source rows found for this key.</div>`;
-        return;
-      }
+      const sourceEntries = Array.from(rec._bySource.entries());
+      els.inspectorMeta.textContent = `Found in ${sourceEntries.length} source sheet${sourceEntries.length === 1 ? '' : 's'}`;
 
-      els.inspectorCards.innerHTML = matchedSheets.map(sheet => {
-        const sourceRows = activeRecord._bySource[sheet.id] || [];
-        const dataCols = sheet.headers.filter(h => h !== sheet.joinKeyCol);
-
-        const entriesHtml = sourceRows.map((sRow, idx) => `
-          <div class="${idx > 0 ? 'pt-3 mt-3 border-t border-slate-800/90' : ''} space-y-1.5">
-            ${sourceRows.length > 1 ? `<div class="text-[10px] font-mono uppercase tracking-wider text-amber-400">Row #${idx + 1}</div>` : ''}
-            ${dataCols.map(col => {
-              const v = sRow[col];
-              return `
-                <div class="flex items-start justify-between gap-3 text-xs">
-                  <span class="text-slate-400 shrink-0">${escapeHtml(col)}:</span>
-                  <span class="font-medium text-right break-words ${v ? 'text-slate-100' : 'text-slate-600'}">${v ? escapeHtml(v) : '—'}</span>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `).join('');
+      els.inspectorCards.innerHTML = sourceEntries.map(([sheetId, rows]) => {
+        const sheet = state.sheets.find(s => s.id === sheetId);
+        const sheetTitle = sheet ? sheet.displayName : sheetId;
 
         return `
-          <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-4 flex flex-col justify-between space-y-3">
-            <div>
-              <div class="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-800">
-                <h3 class="text-xs font-semibold text-cyan-300 truncate" title="${escapeHtml(sheet.displayName)}">${escapeHtml(sheet.displayName)}</h3>
-                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 shrink-0">
-                  ${sourceRows.length} ${sourceRows.length === 1 ? 'row' : 'rows'}
-                </span>
-              </div>
-              ${entriesHtml}
+          <div class="rounded-xl bg-slate-950/90 border border-slate-800 overflow-hidden flex flex-col">
+            <div class="px-4 py-2.5 bg-slate-850 border-b border-slate-800 flex items-center justify-between">
+              <span class="text-xs font-semibold text-cyan-300 truncate" title="${escapeHtml(sheetTitle)}">${escapeHtml(sheetTitle)}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">${rows.length} row${rows.length === 1 ? '' : 's'}</span>
             </div>
-          </div>
-        `;
+            <div class="p-3.5 space-y-3 divide-y divide-slate-800/80 text-xs overflow-x-auto">
+              ${rows.map((r, idx) => `
+                <div class="${idx > 0 ? 'pt-3' : ''} space-y-1.5">
+                  ${Object.entries(r).map(([k, v]) => `
+                    <div class="flex items-start justify-between gap-3">
+                      <span class="text-slate-400 font-medium shrink-0">${escapeHtml(k)}:</span>
+                      <span class="text-slate-100 font-mono text-right break-all">${v !== '' ? escapeHtml(v) : '<span class="text-slate-600">—</span>'}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `).join('')}
+            </div>
+          </div>`;
       }).join('');
     }
 
     /**
-     * Master Orchestrator: Re-merge and Refresh All Views
+     * Export Consolidated Workbook to .xlsx
      */
-    function rebuildMergeAndRender(resetColSelection = false) {
-      delimiterWrapper.classList.toggle('opacity-40', els.cfgMultiMode.value !== 'combine');
-      els.cfgDelimiter.disabled = els.cfgMultiMode.value !== 'combine';
+    function exportConsolidatedExcel() {
+      if (state.mergedRows.length === 0) {
+        showToast('No merged records available to export.', 'warn');
+        return;
+      }
 
-      runMergeEngine(resetColSelection);
-      renderLoadedSheets();
-      renderColumnFilter();
-      renderKPIs();
-      renderConsolidatedTable();
-      renderInspector();
-    }
+      try {
+        const keyLabel = els.cfgKeyLabel.value.trim() || 'Request No';
+        const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
 
-    /**
-     * Export Consolidated Workbook (.xlsx)
-     */
-    function exportConsolidatedWorkbook() {
-      if (state.mergedRows.length === 0) return;
+        // Build primary consolidated sheet matrix
+        const headerRow = [keyLabel, ...activeCols];
+        const dataMatrix = [headerRow];
 
-      const keyHeader = els.cfgKeyLabel.value.trim() || 'Request No';
-      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
-      const exportHeaders = [keyHeader, ...activeCols];
-
-      // Build Sheet 1 AoA (Array of Arrays)
-      const aoaData = [exportHeaders];
-
-      state.mergedRows.forEach(row => {
-        const line = [row._keyRaw];
-        activeCols.forEach(col => {
-          const val = row[col];
-          if (val === '' || val === null || val === undefined) {
-            line.push('');
-          } else if (typeof val === 'number') {
-            line.push(val);
-          } else {
-            // Preserve leading zeros on IDs/codes; convert clean numbers if purely numeric without leading zero
-            const strVal = String(val);
-            if (/^-?\d+(\.\d+)?$/.test(strVal) && !/^0\d+/.test(strVal) && strVal.length <= 15) {
-              line.push(Number(strVal));
-            } else {
-              line.push(strVal);
-            }
-          }
+        state.mergedRows.forEach(row => {
+          const r = [row._keyRaw];
+          activeCols.forEach(col => {
+            r.push(row[col] ?? '');
+          });
+          dataMatrix.push(r);
         });
-        aoaData.push(line);
-      });
 
-      const wb = XLSX.utils.book_new();
-      const wsMain = XLSX.utils.aoa_to_sheet(aoaData);
+        const wb = XLSX.utils.book_new();
+        const wsMain = XLSX.utils.aoa_to_sheet(dataMatrix);
 
-      // Auto-calculate clean column widths
-      const colWidths = exportHeaders.map((h, colIdx) => {
-        let maxLen = String(h).length;
-        const sampleLimit = Math.min(aoaData.length, 250);
-        for (let r = 1; r < sampleLimit; r++) {
-          const cellVal = String(aoaData[r][colIdx] ?? '');
-          // Handle multiline cells
-          const longestLine = cellVal.split('\n').reduce((m, part) => Math.max(m, part.length), 0);
-          if (longestLine > maxLen) maxLen = longestLine;
-        }
-        return { wch: Math.min(Math.max(maxLen + 4, 12), 55) };
-      });
-      wsMain['!cols'] = colWidths;
+        // Auto-size columns cleanly
+        wsMain['!cols'] = headerRow.map((h, cIdx) => {
+          let maxLen = String(h).length;
+          for (let rIdx = 1; rIdx < Math.min(dataMatrix.length, 250); rIdx++) {
+            const cellVal = String(dataMatrix[rIdx][cIdx] ?? '');
+            const longestLine = cellVal.split('\n').reduce((m, line) => Math.max(m, line.length), 0);
+            if (longestLine > maxLen) maxLen = longestLine;
+          }
+          return { wch: Math.min(Math.max(maxLen + 3, 12), 55) };
+        });
 
-      // Freeze header row & primary key column
-      wsMain['!freeze'] = { xSplit: 1, ySplit: 1 };
+        XLSX.utils.book_append_sheet(wb, wsMain, 'Consolidated Requests');
 
-      XLSX.utils.book_append_sheet(wb, wsMain, 'Consolidated Requests');
+        // Build Audit & Sources tab
+        const auditRows = [
+          ['Merge Audit & Source Summary'],
+          ['Generated Timestamp', new Date().toLocaleString()],
+          ['Unique Requests Consolidated', state.mergedRows.length],
+          ['Output Columns Count', activeCols.length + 1],
+          ['Blank / Non-1-4 Digit Rows Skipped', state.skippedBlankRows],
+          ['Strict 1-4 Digit Validation', els.cfgStrictFourDigit.checked ? 'Enabled (1-4 numeric digits)' : 'Disabled'],
+          ['Multi-Row Mode', els.cfgMultiMode.value],
+          [],
+          ['Source File', 'Worksheet Tab', 'Status', 'Key Column Used', 'Data Rows Read']
+        ];
 
-      // Build Sheet 2: Merge Audit & Sources
-      const activeSheets = state.sheets.filter(s => s.enabled);
-      const auditRows = [
-        ['Consolidated Export Summary'],
-        ['Generated At', new Date().toLocaleString()],
-        ['Primary Key Header', keyHeader],
-        ['Unique Requests Exported', state.mergedRows.length],
-        ['Total Output Columns', exportHeaders.length],
-        ['Blank / Unmatched Rows Skipped', state.skippedBlankRows],
-        ['Multi-Value Rule', els.cfgMultiMode.options[els.cfgMultiMode.selectedIndex].text],
-        ['Sum Numeric Columns', els.cfgSumNumeric.checked ? 'Yes' : 'No'],
-        ['Column Naming Rule', els.cfgColNaming.options[els.cfgColNaming.selectedIndex].text],
-        [],
-        ['Source File Name', 'Worksheet Name', 'Join Key Column Used', 'Data Rows Read', 'Header Row #']
-      ];
+        state.sheets.forEach(s => {
+          auditRows.push([
+            s.fileName,
+            s.sheetName,
+            s.enabled ? 'Included' : 'Excluded',
+            s.joinKeyCol,
+            s.rows.length
+          ]);
+        });
 
-      activeSheets.forEach(s => {
-        auditRows.push([s.fileName, s.sheetName, s.joinKeyCol, s.rows.length, s.headerRowIndex]);
-      });
+        const wsAudit = XLSX.utils.aoa_to_sheet(auditRows);
+        wsAudit['!cols'] = [{ wch: 32 }, { wch: 24 }, { wch: 14 }, { wch: 20 }, { wch: 16 }];
+        XLSX.utils.book_append_sheet(wb, wsAudit, 'Merge Audit & Sources');
 
-      const wsAudit = XLSX.utils.aoa_to_sheet(auditRows);
-      wsAudit['!cols'] = [{ wch: 34 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 }];
-      XLSX.utils.book_append_sheet(wb, wsAudit, 'Merge Audit & Sources');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        const fileName = `Consolidated_Requests_${dateStamp}.xlsx`;
+        XLSX.writeFile(wb, fileName);
 
-      const dateStr = new Date().toISOString().slice(0, 10);
-      const outFilename = `Consolidated_Requests_${dateStr}.xlsx`;
-      XLSX.writeFile(wb, outFilename);
-      showToast(`Downloaded ${outFilename} (${state.mergedRows.length} requests).`, 'success');
+        showToast(`Exported "${fileName}" with ${state.mergedRows.length} unique requests.`, 'success');
+      } catch (err) {
+        console.error('Excel export failed:', err);
+        showToast('Failed to generate Excel workbook. Check console for details.', 'error');
+      }
     }
 
     /**
-     * Load Built-in Sample Datasets (3 realistic spreadsheets with overlapping Request Nos)
+     * Load Built-in Sample Datasets (3 realistic spreadsheets with 1-4 digit Request No / CRN/Req IDs)
      */
     function loadSampleDatasets() {
       state.sheets = [];
 
       const sample1 = {
         id: 'sample_1',
-        fileName: 'IFS_Service_Requests_Export.xlsx',
+        fileName: 'Service_Requests_Export.xlsx',
         sheetName: 'Request_Headers',
-        displayName: 'IFS_Service_Requests_Export › Request_Headers',
+        displayName: 'Service_Requests_Export › Request_Headers',
         enabled: true,
         headerRowIndex: 1,
         headers: ['Request No', 'Customer Name', 'Site / Facility', 'Priority', 'Request Status', 'Reported Date'],
         joinKeyCol: 'Request No',
         rows: [
-          { 'Request No': 'REQ-10421', 'Customer Name': 'Apex Cold Storage', 'Site / Facility': 'Phoenix Plant #2', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-08' },
-          { 'Request No': 'REQ-10422', 'Customer Name': 'Desert Sun Logistics', 'Site / Facility': 'Tucson Hub', 'Priority': 'P2 - High', 'Request Status': 'Scheduled', 'Reported Date': '2026-12-09' },
-          { 'Request No': 'REQ-10423', 'Customer Name': 'Copper State Foods', 'Site / Facility': 'Mesa Processing', 'Priority': 'P3 - Normal', 'Request Status': 'Completed', 'Reported Date': '2026-12-09' },
-          { 'Request No': 'REQ-10424', 'Customer Name': 'Sonora Pharma', 'Site / Facility': 'Tempe Cleanroom B', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-10' },
-          { 'Request No': 'REQ-10425', 'Customer Name': 'Canyon Brewery Co.', 'Site / Facility': 'Flagstaff Cellar', 'Priority': 'P3 - Normal', 'Request Status': 'Open', 'Reported Date': '2026-12-11' }
+          { 'Request No': '42', 'Customer Name': 'Apex Cold Storage', 'Site / Facility': 'Phoenix Plant #2', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-08' },
+          { 'Request No': '108', 'Customer Name': 'Desert Sun Logistics', 'Site / Facility': 'Tucson Hub', 'Priority': 'P2 - High', 'Request Status': 'Scheduled', 'Reported Date': '2026-12-09' },
+          { 'Request No': '715', 'Customer Name': 'Copper State Foods', 'Site / Facility': 'Mesa Processing', 'Priority': 'P3 - Normal', 'Request Status': 'Completed', 'Reported Date': '2026-12-09' },
+          { 'Request No': '2459', 'Customer Name': 'Sonora Pharma', 'Site / Facility': 'Tempe Cleanroom B', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-10' },
+          { 'Request No': '3091', 'Customer Name': 'Canyon Brewery Co.', 'Site / Facility': 'Flagstaff Cellar', 'Priority': 'P3 - Normal', 'Request Status': 'Open', 'Reported Date': '2026-12-11' }
         ]
       };
 
@@ -1334,15 +1271,16 @@
         displayName: 'Field_Service_Tasks › Work_Tasks',
         enabled: true,
         headerRowIndex: 1,
-        headers: ['Request No', 'Task ID', 'Technician', 'Task Description', 'Labor Hours', 'Request Status'],
-        joinKeyCol: 'Request No',
+        headers: ['CRN/Req', 'Task ID', 'Technician', 'Task Description', 'Labor Hours', 'Request Status'],
+        joinKeyCol: 'CRN/Req',
         rows: [
-          { 'Request No': 'REQ-10421', 'Task ID': 'TSK-8801', 'Technician': 'M. Vance', 'Task Description': 'Compressor pressure diagnostics', 'Labor Hours': '2.5', 'Request Status': 'Done' },
-          { 'Request No': 'REQ-10421', 'Task ID': 'TSK-8802', 'Technician': 'J. Morales', 'Task Description': 'Replace suction solenoid valve', 'Labor Hours': '3.0', 'Request Status': 'Active' },
-          { 'Request No': 'REQ-10422', 'Task ID': 'TSK-8810', 'Technician': 'A. Chen', 'Task Description': 'Dock leveler hydraulic inspection', 'Labor Hours': '1.5', 'Request Status': 'Assigned' },
-          { 'Request No': 'REQ-10423', 'Task ID': 'TSK-8815', 'Technician': 'M. Vance', 'Task Description': 'Quarterly chiller preventive maint.', 'Labor Hours': '4.0', 'Request Status': 'Done' },
-          { 'Request No': 'REQ-10424', 'Task ID': 'TSK-8821', 'Technician': 'R. Patel', 'Task Description': 'HEPA airflow sensor calibration', 'Labor Hours': '2.0', 'Request Status': 'Active' },
-          { 'Request No': 'REQ-10424', 'Task ID': 'TSK-8822', 'Technician': 'R. Patel', 'Task Description': 'Replace differential pressure gauge', 'Labor Hours': '1.25', 'Request Status': 'Active' }
+          { 'CRN/Req': 'CRN-42', 'Task ID': 'TSK-8801', 'Technician': 'M. Vance', 'Task Description': 'Compressor pressure diagnostics', 'Labor Hours': '2.5', 'Request Status': 'Done' },
+          { 'CRN/Req': '42 / Task 2', 'Task ID': 'TSK-8802', 'Technician': 'J. Morales', 'Task Description': 'Replace suction solenoid valve', 'Labor Hours': '3.0', 'Request Status': 'Active' },
+          { 'CRN/Req': '0108', 'Task ID': 'TSK-8810', 'Technician': 'A. Chen', 'Task Description': 'Dock leveler hydraulic inspection', 'Labor Hours': '1.5', 'Request Status': 'Assigned' },
+          { 'CRN/Req': '715', 'Task ID': 'TSK-8815', 'Technician': 'M. Vance', 'Task Description': 'Quarterly chiller preventive maint.', 'Labor Hours': '4.0', 'Request Status': 'Done' },
+          { 'CRN/Req': 'CRN-2459', 'Task ID': 'TSK-8821', 'Technician': 'R. Patel', 'Task Description': 'HEPA airflow sensor calibration', 'Labor Hours': '2.0', 'Request Status': 'Active' },
+          { 'CRN/Req': '2459', 'Task ID': 'TSK-8822', 'Technician': 'R. Patel', 'Task Description': 'Replace differential pressure gauge', 'Labor Hours': '1.25', 'Request Status': 'Active' },
+          { 'CRN/Req': '99999-INVALID', 'Task ID': 'TSK-9999', 'Technician': 'Test User', 'Task Description': 'Row with >4 digit ID (auto-skipped)', 'Labor Hours': '1.0', 'Request Status': 'Void' }
         ]
       };
 
@@ -1356,131 +1294,26 @@
         headers: ['Req No', 'Part Number', 'Part Description', 'Qty Used', 'Material Cost'],
         joinKeyCol: 'Req No',
         rows: [
-          { 'Req No': 'REQ-10421', 'Part Number': 'VLV-4409', 'Part Description': '24V Solenoid Valve Assembly', 'Qty Used': '1', 'Material Cost': '285.00' },
-          { 'Req No': 'REQ-10421', 'Part Number': 'GSK-112', 'Part Description': 'Flange Gasket Kit', 'Qty Used': '2', 'Material Cost': '34.50' },
-          { 'Req No': 'REQ-10423', 'Part Number': 'FLT-908', 'Part Description': 'Oil Filter Cartridge', 'Qty Used': '1', 'Material Cost': '62.00' },
-          { 'Req No': 'REQ-10424', 'Part Number': 'SNS-301A', 'Part Description': 'Digital Diff. Pressure Sensor', 'Qty Used': '1', 'Material Cost': '410.00' },
-          { 'Req No': 'REQ-10426', 'Part Number': 'BLT-772', 'Part Description': 'V-Belt Drive Set (Unlinked Req)', 'Qty Used': '1', 'Material Cost': '48.00' }
+          { 'Req No': '42', 'Part Number': 'VLV-4409', 'Part Description': '24V Solenoid Valve Assembly', 'Qty Used': '1', 'Material Cost': '285.00' },
+          { 'Req No': '42', 'Part Number': 'GSK-112', 'Part Description': 'Flange Gasket Kit', 'Qty Used': '2', 'Material Cost': '34.50' },
+          { 'Req No': '715', 'Part Number': 'FLT-908', 'Part Description': 'Oil Filter Cartridge', 'Qty Used': '1', 'Material Cost': '62.00' },
+          { 'Req No': '2459', 'Part Number': 'SNS-301A', 'Part Description': 'Digital Diff. Pressure Sensor', 'Qty Used': '1', 'Material Cost': '410.00' },
+          { 'Req No': '4812', 'Part Number': 'BLT-772', 'Part Description': 'V-Belt Drive Set (Unlinked Req)', 'Qty Used': '1', 'Material Cost': '48.00' }
         ]
       };
 
       state.sheets.push(sample1, sample2, sample3);
       state.currentPage = 1;
       rebuildMergeAndRender(true);
-      showToast('Loaded 3 sample spreadsheets (Headers, Tasks, and Parts) joined by Request No.', 'success');
+      showToast('Loaded 3 sample spreadsheets joined by 1–4 digit Request No / CRN/Req IDs.', 'success');
     }
 
     /**
      * Event Listeners
      */
-    // Drag and Drop
-    ['dragenter', 'dragover'].forEach(evt => {
-      els.dropZone.addEventListener(evt, e => {
-        e.preventDefault();
-        e.stopPropagation();
-        els.dropZone.classList.add('border-cyan-400', 'bg-slate-850');
-      });
-    });
-
-    ['dragleave', 'drop'].forEach(evt => {
-      els.dropZone.addEventListener(evt, e => {
-        e.preventDefault();
-        e.stopPropagation();
-        els.dropZone.classList.remove('border-cyan-400', 'bg-slate-850');
-      });
-    });
-
-    els.dropZone.addEventListener('drop', e => {
-      if (e.dataTransfer && e.dataTransfer.files) {
-        handleFiles(e.dataTransfer.files);
-      }
-    });
-
-    els.dropZone.addEventListener('click', () => els.fileInput.click());
-    els.btnAddMore.addEventListener('click', () => els.fileInput.click());
-    els.fileInput.addEventListener('change', e => {
-      handleFiles(e.target.files);
-      els.fileInput.value = '';
-    });
-
-    // Loaded Sheets Delegated Events
-    els.loadedSheetsList.addEventListener('change', e => {
-      const target = e.target;
-      const action = target.getAttribute('data-action');
-      const id = target.getAttribute('data-id');
-      const sheet = state.sheets.find(s => s.id === id);
-      if (!sheet) return;
-
-      if (action === 'toggle-sheet') {
-        sheet.enabled = target.checked;
-        rebuildMergeAndRender(true);
-      } else if (action === 'change-key') {
-        sheet.joinKeyCol = target.value;
-        rebuildMergeAndRender(true);
-      }
-    });
-
-    els.loadedSheetsList.addEventListener('click', e => {
-      const btn = e.target.closest('[data-action="remove-sheet"]');
-      if (!btn) return;
-      const id = btn.getAttribute('data-id');
-      state.sheets = state.sheets.filter(s => s.id !== id);
-      rebuildMergeAndRender(true);
-      showToast('Removed worksheet from merge.', 'info');
-    });
-
-    // Merge Config Changes
-    [els.cfgCaseNormalize, els.cfgMultiMode, els.cfgDelimiter, els.cfgSumNumeric, els.cfgColNaming].forEach(el => {
-      el.addEventListener('change', () => {
-        state.currentPage = 1;
-        rebuildMergeAndRender(true);
-      });
-    });
-
-    els.cfgKeyLabel.addEventListener('input', () => {
-      renderConsolidatedTable();
-    });
-
-    // Column Filter Panel
-    els.btnToggleColFilter.addEventListener('click', () => {
-      const isHidden = els.colFilterPanel.classList.toggle('hidden');
-      els.colFilterChevron.classList.toggle('rotate-180', !isHidden);
-    });
-
-    els.colFilterSearch.addEventListener('input', renderColumnFilter);
-
-    els.colFilterCheckboxes.addEventListener('change', e => {
-      const col = e.target.getAttribute('data-col-toggle');
-      if (!col) return;
-      if (e.target.checked) {
-        state.selectedColumns.add(col);
-      } else {
-        state.selectedColumns.delete(col);
-      }
-      renderColumnFilter();
-      renderKPIs();
-      renderConsolidatedTable();
-    });
-
-    els.btnColsAll.addEventListener('click', () => {
-      state.selectedColumns = new Set(state.mergedHeaders);
-      renderColumnFilter();
-      renderKPIs();
-      renderConsolidatedTable();
-    });
-
-    els.btnColsNone.addEventListener('click', () => {
-      state.selectedColumns.clear();
-      renderColumnFilter();
-      renderKPIs();
-      renderConsolidatedTable();
-    });
-
-    // Tabs Switching
     function switchTab(tab) {
       state.activeTab = tab;
       const isTable = tab === 'table';
-
       els.viewTable.classList.toggle('hidden', !isTable);
       els.viewInspector.classList.toggle('hidden', isTable);
 
@@ -1493,24 +1326,135 @@
         : 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer';
     }
 
+    // Dropzone click & drag-and-drop handlers
+    els.dropZone.addEventListener('click', () => els.fileInput.click());
+    els.btnAddMore.addEventListener('click', () => els.fileInput.click());
+    els.fileInput.addEventListener('change', e => {
+      handleFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(evtName => {
+      els.dropZone.addEventListener(evtName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropZone.classList.add('border-cyan-400', 'bg-slate-800/80');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evtName => {
+      els.dropZone.addEventListener(evtName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropZone.classList.remove('border-cyan-400', 'bg-slate-800/80');
+      });
+    });
+
+    els.dropZone.addEventListener('drop', e => {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Top action buttons
+    els.btnLoadSample.addEventListener('click', loadSampleDatasets);
+    els.btnExportExcel.addEventListener('click', exportConsolidatedExcel);
+    els.btnClearAll.addEventListener('click', () => {
+      state.sheets = [];
+      state.mergedHeaders = [];
+      state.selectedColumns.clear();
+      state.mergedRows = [];
+      state.skippedBlankRows = 0;
+      state.currentPage = 1;
+      rebuildMergeAndRender(true);
+      showToast('Cleared all loaded worksheets.', 'info');
+    });
+
+    // Loaded sheets delegated actions (toggle, change key column, remove)
+    els.loadedSheetsList.addEventListener('change', e => {
+      const target = e.target;
+      const sheetId = target.getAttribute('data-id');
+      const action = target.getAttribute('data-action');
+      const sheet = state.sheets.find(s => s.id === sheetId);
+      if (!sheet) return;
+
+      if (action === 'toggle-sheet') {
+        sheet.enabled = target.checked;
+        rebuildMergeAndRender(false);
+      } else if (action === 'change-key') {
+        sheet.joinKeyCol = target.value;
+        rebuildMergeAndRender(true);
+      }
+    });
+
+    els.loadedSheetsList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-action="remove-sheet"]');
+      if (!btn) return;
+      const sheetId = btn.getAttribute('data-id');
+      state.sheets = state.sheets.filter(s => s.id !== sheetId);
+      rebuildMergeAndRender(true);
+      showToast('Removed worksheet from merge.', 'info');
+    });
+
+    // Configuration inputs live re-merge
+    [
+      els.cfgKeyLabel,
+      els.cfgCaseNormalize,
+      els.cfgStrictFourDigit,
+      els.cfgMultiMode,
+      els.cfgDelimiter,
+      els.cfgSumNumeric,
+      els.cfgColNaming
+    ].forEach(ctrl => {
+      ctrl.addEventListener('change', () => rebuildMergeAndRender(ctrl === els.cfgColNaming || ctrl === els.cfgMultiMode));
+      if (ctrl === els.cfgKeyLabel) {
+        ctrl.addEventListener('input', () => renderConsolidatedTable());
+      }
+    });
+
+    // Column filter panel toggle & selection
+    els.btnToggleColFilter.addEventListener('click', () => {
+      els.colFilterPanel.classList.toggle('hidden');
+      els.colFilterChevron.classList.toggle('rotate-180');
+    });
+
+    els.colFilterSearch.addEventListener('input', renderColumnFilterUI);
+
+    els.btnColsAll.addEventListener('click', () => {
+      state.selectedColumns = new Set(state.mergedHeaders);
+      renderColumnFilterUI();
+      updateKPIs();
+      renderConsolidatedTable();
+    });
+
+    els.btnColsNone.addEventListener('click', () => {
+      state.selectedColumns.clear();
+      renderColumnFilterUI();
+      updateKPIs();
+      renderConsolidatedTable();
+    });
+
+    els.colFilterCheckboxes.addEventListener('change', e => {
+      const col = e.target.getAttribute('data-col-toggle');
+      if (!col) return;
+      if (e.target.checked) {
+        state.selectedColumns.add(col);
+      } else {
+        state.selectedColumns.delete(col);
+      }
+      updateKPIs();
+      renderColumnFilterUI();
+      renderConsolidatedTable();
+    });
+
+    // Output tabs, search, pagination, and single-request inspector
     els.tabBtnTable.addEventListener('click', () => switchTab('table'));
     els.tabBtnInspector.addEventListener('click', () => switchTab('inspector'));
 
-    // Click Request No inside table to jump straight to Single Request Inspector
-    els.tableContainer.addEventListener('click', e => {
-      const btn = e.target.closest('[data-inspect-key]');
-      if (!btn) return;
-      state.inspectedKeyNorm = btn.getAttribute('data-inspect-key');
-      renderInspector();
-      switchTab('inspector');
-    });
-
-    // Search & Pagination
     els.searchInput.addEventListener('input', e => {
       state.searchQuery = e.target.value;
       state.currentPage = 1;
       renderConsolidatedTable();
-      renderInspector();
     });
 
     els.btnPrevPage.addEventListener('click', () => {
@@ -1525,44 +1469,37 @@
       renderConsolidatedTable();
     });
 
-    // Inspector Navigation
+    els.tableContainer.addEventListener('click', e => {
+      const btn = e.target.closest('[data-inspect-key]');
+      if (!btn) return;
+      state.inspectedKeyNorm = btn.getAttribute('data-inspect-key');
+      els.inspectorSelect.value = state.inspectedKeyNorm;
+      renderInspectorCards();
+      switchTab('inspector');
+    });
+
     els.inspectorSelect.addEventListener('change', e => {
       state.inspectedKeyNorm = e.target.value;
-      renderInspector();
+      renderInspectorCards();
     });
 
     els.btnInspectorPrev.addEventListener('click', () => {
-      const rows = getFilteredRows();
-      const idx = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
+      const idx = state.mergedRows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
       if (idx > 0) {
-        state.inspectedKeyNorm = rows[idx - 1]._keyNorm;
-        renderInspector();
+        state.inspectedKeyNorm = state.mergedRows[idx - 1]._keyNorm;
+        els.inspectorSelect.value = state.inspectedKeyNorm;
+        renderInspectorCards();
       }
     });
 
     els.btnInspectorNext.addEventListener('click', () => {
-      const rows = getFilteredRows();
-      const idx = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
-      if (idx >= 0 && idx < rows.length - 1) {
-        state.inspectedKeyNorm = rows[idx + 1]._keyNorm;
-        renderInspector();
+      const idx = state.mergedRows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
+      if (idx >= 0 && idx < state.mergedRows.length - 1) {
+        state.inspectedKeyNorm = state.mergedRows[idx + 1]._keyNorm;
+        els.inspectorSelect.value = state.inspectedKeyNorm;
+        renderInspectorCards();
       }
     });
-
-    // Sample Data, Clear All, and Export
-    els.btnLoadSample.addEventListener('click', loadSampleDatasets);
-
-    els.btnClearAll.addEventListener('click', () => {
-      state.sheets = [];
-      state.searchQuery = '';
-      els.searchInput.value = '';
-      state.currentPage = 1;
-      state.inspectedKeyNorm = '';
-      rebuildMergeAndRender(true);
-      showToast('Cleared all loaded files.', 'info');
-    });
-
-    els.btnExportExcel.addEventListener('click', exportConsolidatedWorkbook);
   </script>
 </body>
 </html>
