@@ -236,16 +236,16 @@
             <div id="kpiUniqueRequests" class="text-xl font-bold font-mono text-white mt-0.5">0</div>
           </div>
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
-            <div class="text-[11px] font-medium text-slate-400">Active Worksheets</div>
-            <div id="kpiActiveSheets" class="text-xl font-bold font-mono text-cyan-400 mt-0.5">0</div>
+            <div class="text-[11px] font-medium text-slate-400">Matched Rows</div>
+            <div id="kpiMatchedRows" class="text-xl font-bold font-mono text-emerald-400 mt-0.5">0</div>
+          </div>
+          <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
+            <div class="text-[11px] font-medium text-slate-400">Errors / Skipped</div>
+            <div id="kpiSkippedRows" class="text-xl font-bold font-mono text-amber-400 mt-0.5">0</div>
           </div>
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
             <div class="text-[11px] font-medium text-slate-400">Output Columns</div>
             <div id="kpiOutputCols" class="text-xl font-bold font-mono text-indigo-400 mt-0.5">0</div>
-          </div>
-          <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
-            <div class="text-[11px] font-medium text-slate-400">Problem / Skipped Rows</div>
-            <div id="kpiSkippedRows" class="text-xl font-bold font-mono text-amber-400 mt-0.5">0</div>
           </div>
         </div>
       </div>
@@ -443,59 +443,42 @@
 
   <!-- Application Logic -->
   <script>
-    /**
-     * State Store
-     */
+    // Application State
     const state = {
-      files: [],          // { id, name, size, sheetNames }
-      sheets: [],         // { id, fileId, fileName, sheetName, headers, rows, keyCol, enabled }
-      mergedRows: [],     // Consolidated output objects
-      problemRows: [],    // Skipped / invalid rows for bottom panel & export
-      outputColumns: [],  // Ordered array of output column names
+      files: [],
+      sheets: [],
+      mergedRows: [],
+      problemRows: [],
+      outputColumns: [],
       selectedCols: new Set(),
       skippedRowsCount: 0,
       searchQuery: '',
       problemSearchQuery: '',
-      activeTab: 'master', // 'master' | 'inspector'
+      activeTab: 'master',
       currentPage: 1,
       pageSize: 50
     };
 
-    // Common variations of Request No / CRN headers (prioritizing CRN/Req)
+    // Header auto-detection patterns for Request No / CRN
     const KEY_PATTERNS = [
       /^crn\s*\/\s*req$/i,
       /^req\s*\/\s*crn$/i,
-      /^crn[\s_-]*(no|num|number|id)?$/i,
-      /^request[\s_-]*(no|num|number|id)?$/i,
-      /^req[\s_-]*(no|num|number|id)?$/i
+      /^crn$/i,
+      /^request\s*(no|num|number|id|#)?$/i,
+      /^req\s*(no|num|number|id|#)?$/i,
+      /^wo\s*(no|num|number|id|#)?$/i,
+      /^work\s*order\s*(no|num|number|id|#)?$/i
     ];
 
-    // Heuristic numeric columns safe to sum when multiple rows exist
-    const SUMMABLE_HEADER_PATTERN = /(hour|hrs|cost|amount|price|qty|quantity|total|duration|fee)/i;
+    // Numeric column auto-sum regex
+    const SUMMABLE_HEADER_PATTERN = /\b(hours?|hrs?|cost|amount|total|qty|quantity|price|duration|labor|material)\b/i;
 
-    /**
-     * DOM Element References
-     */
+    // DOM Element References
     const els = {
       dropZone: document.getElementById('dropZone'),
       fileInput: document.getElementById('fileInput'),
-      loadedSheetsList: document.getElementById('loadedSheetsList'),
       sheetCountBadge: document.getElementById('sheetCountBadge'),
-      btnLoadSample: document.getElementById('btnLoadSample'),
-      btnClearAll: document.getElementById('btnClearAll'),
-      btnExportExcel: document.getElementById('btnExportExcel'),
-      // GitHub Modal
-      btnGithubModal: document.getElementById('btnGithubModal'),
-      githubModal: document.getElementById('githubModal'),
-      btnCloseGithubModal: document.getElementById('btnCloseGithubModal'),
-      ghRepoInput: document.getElementById('ghRepoInput'),
-      ghBranchInput: document.getElementById('ghBranchInput'),
-      ghPathInput: document.getElementById('ghPathInput'),
-      ghTokenInput: document.getElementById('ghTokenInput'),
-      ghPullStatus: document.getElementById('ghPullStatus'),
-      btnGhPullDownload: document.getElementById('btnGhPullDownload'),
-      btnGhPullLive: document.getElementById('btnGhPullLive'),
-      // Config
+      loadedSheetsList: document.getElementById('loadedSheetsList'),
       cfgMultiMode: document.getElementById('cfgMultiMode'),
       cfgDelimiter: document.getElementById('cfgDelimiter'),
       cfgHeaderPrefix: document.getElementById('cfgHeaderPrefix'),
@@ -503,18 +486,14 @@
       cfgStrictFourDigit: document.getElementById('cfgStrictFourDigit'),
       cfgSumNumeric: document.getElementById('cfgSumNumeric'),
       cfgIncludeSourceMeta: document.getElementById('cfgIncludeSourceMeta'),
-      cfgExportProblemRows: document.getElementById('cfgExportProblemRows'),
-      // KPIs
       kpiUniqueRequests: document.getElementById('kpiUniqueRequests'),
-      kpiActiveSheets: document.getElementById('kpiActiveSheets'),
-      kpiOutputCols: document.getElementById('kpiOutputCols'),
+      kpiMatchedRows: document.getElementById('kpiMatchedRows'),
       kpiSkippedRows: document.getElementById('kpiSkippedRows'),
-      // Tabs & Views
+      kpiOutputCols: document.getElementById('kpiOutputCols'),
       tabMasterTable: document.getElementById('tabMasterTable'),
       tabSingleInspector: document.getElementById('tabSingleInspector'),
       viewMasterTable: document.getElementById('viewMasterTable'),
       viewSingleInspector: document.getElementById('viewSingleInspector'),
-      // Table & Filters
       searchInput: document.getElementById('searchInput'),
       btnColumnPicker: document.getElementById('btnColumnPicker'),
       columnPickerPopover: document.getElementById('columnPickerPopover'),
@@ -527,44 +506,36 @@
       pageIndicator: document.getElementById('pageIndicator'),
       btnPrevPage: document.getElementById('btnPrevPage'),
       btnNextPage: document.getElementById('btnNextPage'),
-      // Inspector
       inspectorSelect: document.getElementById('inspectorSelect'),
       inspectorMeta: document.getElementById('inspectorMeta'),
       inspectorCards: document.getElementById('inspectorCards'),
-      // Problem Rows Panel
+      problemRowsSection: document.getElementById('problemRowsSection'),
       problemRowsBadge: document.getElementById('problemRowsBadge'),
+      cfgExportProblemRows: document.getElementById('cfgExportProblemRows'),
       problemSearchInput: document.getElementById('problemSearchInput'),
       btnToggleProblemRows: document.getElementById('btnToggleProblemRows'),
       problemRowsBody: document.getElementById('problemRowsBody'),
-      toastContainer: document.getElementById('toastContainer')
+      btnLoadSample: document.getElementById('btnLoadSample'),
+      btnClearAll: document.getElementById('btnClearAll'),
+      btnExportExcel: document.getElementById('btnExportExcel'),
+      toastContainer: document.getElementById('toastContainer'),
+      btnGithubModal: document.getElementById('btnGithubModal'),
+      githubModal: document.getElementById('githubModal'),
+      btnCloseGithubModal: document.getElementById('btnCloseGithubModal'),
+      ghRepoInput: document.getElementById('ghRepoInput'),
+      ghBranchInput: document.getElementById('ghBranchInput'),
+      ghPathInput: document.getElementById('ghPathInput'),
+      ghTokenInput: document.getElementById('ghTokenInput'),
+      ghPullStatus: document.getElementById('ghPullStatus'),
+      btnGhPullDownload: document.getElementById('btnGhPullDownload'),
+      btnGhPullLive: document.getElementById('btnGhPullLive')
     };
 
     /**
-     * Notification Toast Helper
-     */
-    function showToast(message, type = 'info') {
-      const colors = {
-        info: 'bg-slate-800 border-slate-700 text-slate-100',
-        success: 'bg-emerald-950/90 border-emerald-700/70 text-emerald-200',
-        warning: 'bg-amber-950/90 border-amber-700/70 text-amber-200',
-        error: 'bg-rose-950/90 border-rose-700/70 text-rose-200'
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.info}`;
-      el.textContent = message;
-      els.toastContainer.appendChild(el);
-      setTimeout(() => {
-        el.classList.add('opacity-0', 'translate-y-2');
-        setTimeout(() => el.remove(), 300);
-      }, 4200);
-    }
-
-    /**
-     * Escape HTML for safe rendering
+     * HTML Escaping Utility
      */
     function escapeHtml(val) {
-      if (val === null || val === undefined) return '';
-      return String(val)
+      return String(val ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -573,104 +544,155 @@
     }
 
     /**
-     * Detect the best join key column from an array of header names
+     * Non-blocking Toast Notifications
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        warning: 'bg-amber-950/95 border-amber-500/40 text-amber-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      els.toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    /**
+     * Auto-detect the most likely Request No / CRN column in a worksheet
      */
     function detectKeyColumn(headers) {
-      if (!headers || headers.length === 0) return '';
       for (const pattern of KEY_PATTERNS) {
-        const match = headers.find(h => pattern.test(String(h).trim()));
+        const match = headers.find(h => pattern.test(h.trim()));
         if (match) return match;
       }
-      const fuzzy = headers.find(h => /crn|request|req/i.test(String(h)));
+      const fuzzy = headers.find(h => /crn|req/i.test(h));
       return fuzzy || headers[0];
     }
 
     /**
-     * Parse raw worksheet rows safely, skipping empty leading title rows
+     * Parse a SheetJS worksheet into normalized headers and row objects,
+     * skipping any title banner rows above the actual header row.
      */
     function parseWorksheetToStructuredData(ws) {
-      const rawMatrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-      if (!rawMatrix || rawMatrix.length === 0) return { headers: [], rows: [] };
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (!aoa || aoa.length === 0) return { headers: [], rows: [] };
 
+      // Find the header row (first row with >= 2 non-empty cells or a known key header)
       let headerRowIdx = 0;
-      for (let i = 0; i < Math.min(rawMatrix.length, 15); i++) {
-        const nonEmptyCells = rawMatrix[i].filter(c => String(c).trim() !== '');
-        if (nonEmptyCells.length >= 2) {
+      for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+        const rowVals = aoa[i].map(c => String(c ?? '').trim());
+        const nonEmpty = rowVals.filter(Boolean);
+        if (nonEmpty.length >= 2 || rowVals.some(v => KEY_PATTERNS.some(p => p.test(v)))) {
           headerRowIdx = i;
           break;
         }
       }
 
-      const rawHeaders = rawMatrix[headerRowIdx];
+      const rawHeaders = aoa[headerRowIdx] || [];
+      const headers = [];
       const seenHeaders = new Map();
-      const headers = rawHeaders.map((h, idx) => {
-        let base = String(h || '').trim();
-        if (!base) base = `Column_${idx + 1}`;
-        const count = seenHeaders.get(base) || 0;
-        seenHeaders.set(base, count + 1);
-        return count === 0 ? base : `${base}_${count + 1}`;
+
+      rawHeaders.forEach((cell, colIdx) => {
+        let name = String(cell ?? '').trim();
+        if (!name) name = `Column_${colIdx + 1}`;
+        if (seenHeaders.has(name)) {
+          const count = seenHeaders.get(name) + 1;
+          seenHeaders.set(name, count);
+          name = `${name}_${count}`;
+        } else {
+          seenHeaders.set(name, 1);
+        }
+        headers.push(name);
       });
 
       const rows = [];
-      for (let r = headerRowIdx + 1; r < rawMatrix.length; r++) {
-        const rowArr = rawMatrix[r];
-        if (!rowArr || rowArr.every(cell => String(cell ?? '').trim() === '')) continue;
+      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+        const rawRow = aoa[r];
+        if (!rawRow || rawRow.every(c => String(c ?? '').trim() === '')) continue;
 
         const rowObj = { __rowNum: r + 1 };
-        let hasData = false;
-        for (let c = 0; c < headers.length; c++) {
-          const val = rowArr[c] !== undefined && rowArr[c] !== null ? rowArr[c] : '';
-          rowObj[headers[c]] = val;
-          if (String(val).trim() !== '') hasData = true;
-        }
-        if (hasData) rows.push(rowObj);
+        headers.forEach((h, cIdx) => {
+          rowObj[h] = rawRow[cIdx] !== undefined ? rawRow[cIdx] : '';
+        });
+        rows.push(rowObj);
       }
 
       return { headers, rows };
     }
 
     /**
-     * Extract and normalize Request No / CRN key (returns { ok, norm, display, reason })
+     * Extract and normalize one or more Request No / CRN keys from a cell
+     * Returns { ok, keys: [{ norm, display }], reason }
      */
-    function extractAndNormalizeKey(rawVal) {
+    function extractAndNormalizeKeys(rawVal) {
       if (rawVal === null || rawVal === undefined) {
-        return { ok: false, reason: 'Blank / Missing Join Key' };
+        return { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
       }
       const str = String(rawVal).trim();
       if (!str) {
-        return { ok: false, reason: 'Blank / Missing Join Key' };
+        return { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
       }
 
       const strictFourDigit = els.cfgStrictFourDigit.checked;
       const normMode = els.cfgCaseNormalize.value;
 
       if (strictFourDigit) {
-        // Pure 1-4 digits
-        if (/^\d{1,4}$/.test(str)) {
-          const norm = normMode === 'strip_leading_zeros' ? String(parseInt(str, 10)) : str;
-          return { ok: true, norm, display: str };
+        // Check if any standalone numeric token exceeds 4 digits
+        const allNumTokens = str.match(/\d+/g) || [];
+        if (allNumTokens.length === 0) {
+          return { ok: false, keys: [], reason: 'No 1–4 digit numeric ID found' };
         }
-        // Check if it contains a number longer than 4 digits
-        if (/\d{5,}/.test(str)) {
-          return { ok: false, reason: 'Numeric ID exceeds 4 digits' };
+
+        const validTokens = allNumTokens.filter(t => t.length >= 1 && t.length <= 4);
+        if (validTokens.length === 0) {
+          return { ok: false, keys: [], reason: 'Numeric ID exceeds 4 digits' };
         }
-        // Extract 1-4 digit number from prefixed strings like "CRN-1042" or "1042 / Task 1"
-        const match = str.match(/(?:^|[^0-9])(\d{1,4})(?:[^0-9]|$)/);
-        if (!match) {
-          return { ok: false, reason: 'No 1–4 digit numeric ID found' };
+
+        // Deduplicate multiple IDs found within the same cell while preserving order
+        const seenNorms = new Set();
+        const extractedKeys = [];
+        for (const digits of validTokens) {
+          const norm = normMode === 'strip_leading_zeros' ? String(parseInt(digits, 10)) : digits;
+          if (!seenNorms.has(norm)) {
+            seenNorms.add(norm);
+            extractedKeys.push({ norm, display: digits });
+          }
         }
-        const digits = match[1];
-        const norm = normMode === 'strip_leading_zeros' ? String(parseInt(digits, 10)) : digits;
-        return { ok: true, norm, display: digits };
+
+        return { ok: true, keys: extractedKeys };
       }
 
-      if (normMode === 'strip_leading_zeros' && /^\d+$/.test(str)) {
-        return { ok: true, norm: String(parseInt(str, 10)), display: str };
+      // Non-strict mode: split on common multi-value delimiters (, ; | & / or newlines)
+      const parts = str
+        .split(/[,;|&\n/]+/)
+        .map(p => p.trim())
+        .filter(Boolean);
+
+      const seenNorms = new Set();
+      const extractedKeys = [];
+      for (const part of parts) {
+        let norm = part;
+        if (normMode === 'strip_leading_zeros' && /^\d+$/.test(part)) {
+          norm = String(parseInt(part, 10));
+        } else if (normMode === 'trim_upper') {
+          norm = part.toUpperCase();
+        }
+        if (!seenNorms.has(norm)) {
+          seenNorms.add(norm);
+          extractedKeys.push({ norm, display: part });
+        }
       }
-      if (normMode === 'trim_upper') {
-        return { ok: true, norm: str.toUpperCase(), display: str };
-      }
-      return { ok: true, norm: str, display: str };
+
+      return extractedKeys.length > 0
+        ? { ok: true, keys: extractedKeys }
+        : { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
     }
 
     /**
@@ -843,14 +865,15 @@
       // 2. Group records by normalized Request No & capture problem rows
       const requestMap = new Map();
       const problemRows = [];
+      let matchedRowsCount = 0;
 
       for (const sheet of activeSheets) {
         for (let idx = 0; idx < sheet.rows.length; idx++) {
           const row = sheet.rows[idx];
           const rawKey = row[sheet.keyCol];
-          const parsedKey = extractAndNormalizeKey(rawKey);
+          const parsedResult = extractAndNormalizeKeys(rawKey);
 
-          if (!parsedKey.ok) {
+          if (!parsedResult.ok || parsedResult.keys.length === 0) {
             const otherFields = sheet.headers
               .filter(h => h !== sheet.keyCol && String(row[h] ?? '').trim() !== '')
               .map(h => `${h}: ${formatRawCellValue(row[h])}`)
@@ -862,39 +885,44 @@
               sheetRowNum: row.__rowNum || (idx + 2),
               keyCol: sheet.keyCol,
               rawKey: rawKey !== null && rawKey !== undefined && String(rawKey).trim() !== '' ? String(rawKey).trim() : '(blank)',
-              reason: parsedKey.reason,
+              reason: parsedResult.reason,
               details: otherFields || '(no other populated fields)',
               rawRow: row
             });
             continue;
           }
 
-          if (!requestMap.has(parsedKey.norm)) {
-            requestMap.set(parsedKey.norm, {
-              _keyNorm: parsedKey.norm,
-              _keyDisplay: parsedKey.display,
-              _sources: new Map(),
-              _cols: new Map()
-            });
-          }
+          matchedRowsCount++;
 
-          const entry = requestMap.get(parsedKey.norm);
-          const sourceLabel = `${sheet.fileName} (${sheet.sheetName})`;
-          if (!entry._sources.has(sourceLabel)) {
-            entry._sources.set(sourceLabel, []);
-          }
-          entry._sources.get(sourceLabel).push(row);
-
-          for (const h of sheet.headers) {
-            if (h === sheet.keyCol) continue;
-            const formattedVal = formatRawCellValue(row[h]);
-            if (formattedVal === '') continue;
-
-            const baseCol = sheetColMap.get(`${sheet.id}::${h}`);
-            if (!entry._cols.has(baseCol)) {
-              entry._cols.set(baseCol, []);
+          // Fan out into separate Request No entries if multiple IDs were found in this row
+          for (const keyObj of parsedResult.keys) {
+            if (!requestMap.has(keyObj.norm)) {
+              requestMap.set(keyObj.norm, {
+                _keyNorm: keyObj.norm,
+                _keyDisplay: keyObj.display,
+                _sources: new Map(),
+                _cols: new Map()
+              });
             }
-            entry._cols.get(baseCol).push(formattedVal);
+
+            const entry = requestMap.get(keyObj.norm);
+            const sourceLabel = `${sheet.fileName} (${sheet.sheetName})`;
+            if (!entry._sources.has(sourceLabel)) {
+              entry._sources.set(sourceLabel, []);
+            }
+            entry._sources.get(sourceLabel).push(row);
+
+            for (const h of sheet.headers) {
+              if (h === sheet.keyCol) continue;
+              const formattedVal = formatRawCellValue(row[h]);
+              if (formattedVal === '') continue;
+
+              const baseCol = sheetColMap.get(`${sheet.id}::${h}`);
+              if (!entry._cols.has(baseCol)) {
+                entry._cols.set(baseCol, []);
+              }
+              entry._cols.get(baseCol).push(formattedVal);
+            }
           }
         }
       }
@@ -1011,7 +1039,7 @@
       state.currentPage = 1;
 
       const visibleColsCount = outputColumns.filter(c => state.selectedCols.has(c)).length;
-      updateKpis(mergedRows.length, activeSheets.length, visibleColsCount, problemRows.length);
+      updateKpis(mergedRows.length, matchedRowsCount, problemRows.length, visibleColsCount);
       renderColumnFilter();
       renderTable();
       renderInspectorOptions();
@@ -1019,11 +1047,11 @@
       els.btnExportExcel.disabled = mergedRows.length === 0;
     }
 
-    function updateKpis(uniqueReqs, activeSources, outCols, skipped) {
+    function updateKpis(uniqueReqs, matchedRows, skippedErrors, outCols) {
       els.kpiUniqueRequests.textContent = uniqueReqs.toLocaleString();
-      els.kpiActiveSheets.textContent = activeSources.toLocaleString();
+      els.kpiMatchedRows.textContent = matchedRows.toLocaleString();
+      els.kpiSkippedRows.textContent = skippedErrors.toLocaleString();
       els.kpiOutputCols.textContent = outCols.toLocaleString();
-      els.kpiSkippedRows.textContent = skipped.toLocaleString();
     }
 
     /**
