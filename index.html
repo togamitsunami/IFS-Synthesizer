@@ -226,6 +226,11 @@
               <input id="cfgIncludeSourceMeta" type="checkbox" checked class="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40" />
               <span>Include <code class="text-cyan-300">Present_In_All_Sources</code>, <code class="text-cyan-300">Matched_Sources</code> &amp; <code class="text-cyan-300">Total_Rows</code></span>
             </label>
+
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="cfgAutoTotalSales" type="checkbox" checked class="w-4 h-4 rounded bg-slate-950 border-slate-700 text-emerald-600 focus:ring-emerald-500/40" />
+              <span>Auto-calculate <code class="text-emerald-300">Total_Sales</code> (<code class="text-slate-400">Qty to Invoice × Sales Price</code> per request)</span>
+            </label>
           </div>
         </div>
 
@@ -250,6 +255,31 @@
           <div id="extractionRulesList" class="flex flex-col gap-2">
             <div class="p-3 rounded-lg bg-slate-950/60 border border-dashed border-slate-800 text-center text-[11px] text-slate-500">
               No custom task extraction rules yet. Click <span class="text-cyan-300 font-medium">+ Add Extraction Rule</span> to pull specific subordinate task fields into named columns.
+            </div>
+          </div>
+
+          <!-- Calculated Row Multiplication & Sum Rules (e.g. Qty to Invoice * Sales Price) -->
+          <div class="pt-3 mt-1 border-t border-slate-800/80 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Line-Item Multiplication &amp; Sum Rules</h3>
+                  <span id="calcRulesBadge" class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">0 rules</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5">For every matching row on a Request, multiply two columns (e.g. <code class="text-slate-300">Qty to Invoice</code> &times; <code class="text-slate-300">Sales Price</code>) and sum the total per Request</p>
+              </div>
+              <button id="btnAddCalcRule" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add Multiply &amp; Sum Rule</span>
+              </button>
+            </div>
+
+            <div id="calcRulesList" class="flex flex-col gap-2">
+              <div class="p-3 rounded-lg bg-slate-950/60 border border-dashed border-slate-800 text-center text-[11px] text-slate-500">
+                No line-item calculation rules yet. Click <span class="text-emerald-300 font-medium">+ Add Multiply &amp; Sum Rule</span> to compute <code class="text-slate-400">Qty &times; Price</code> totals per Request.
+              </div>
             </div>
           </div>
         </div>
@@ -425,6 +455,7 @@
     const state = {
       sheets: [],             // { id, fileName, sheetName, headers, rows, keyCol, included, rowCount }
       extractionRules: [],    // { id, matchCol, operator, matchValue, extractCol, outputName }
+      calcRules: [],          // { id, colA, colB, outputName }
       mergedRows: [],         // Final array of row objects keyed by output column names
       outputColumns: [],      // Ordered list of output column names
       enabledColumns: new Set(),
@@ -458,9 +489,13 @@
       cfgStrictFourDigit: document.getElementById('cfgStrictFourDigit'),
       cfgSumNumeric: document.getElementById('cfgSumNumeric'),
       cfgIncludeSourceMeta: document.getElementById('cfgIncludeSourceMeta'),
+      cfgAutoTotalSales: document.getElementById('cfgAutoTotalSales'),
       btnAddExtractionRule: document.getElementById('btnAddExtractionRule'),
       extractionRulesList: document.getElementById('extractionRulesList'),
       customRulesBadge: document.getElementById('customRulesBadge'),
+      btnAddCalcRule: document.getElementById('btnAddCalcRule'),
+      calcRulesList: document.getElementById('calcRulesList'),
+      calcRulesBadge: document.getElementById('calcRulesBadge'),
       kpiUniqueRequests: document.getElementById('kpiUniqueRequests'),
       kpiCrossSheetMatches: document.getElementById('kpiCrossSheetMatches'),
       kpiMatchedRows: document.getElementById('kpiMatchedRows'),
@@ -509,6 +544,59 @@
     ];
 
     const SUMMABLE_HEADER_PATTERN = /(hour|hrs|cost|qty|quantity|amount|total|price|duration|estimate)/i;
+
+    const QTY_TO_INVOICE_PATTERNS = [
+      /^qty[\s_-]*to[\s_-]*invoice$/i,
+      /^quantity[\s_-]*to[\s_-]*invoice$/i,
+      /^inv(?:oice)?[\s_-]*qty$/i,
+      /^qty[\s_-]*inv$/i
+    ];
+
+    const SALES_PRICE_PATTERNS = [
+      /^sales[\s_-]*price$/i,
+      /^unit[\s_-]*sales[\s_-]*price$/i,
+      /^sale[\s_-]*price$/i,
+      /^selling[\s_-]*price$/i,
+      /^unit[\s_-]*price$/i
+    ];
+
+    function findMatchingHeader(headers, patterns) {
+      for (const p of patterns) {
+        const match = headers.find((h) => p.test(h.trim()));
+        if (match) return match;
+      }
+      return null;
+    }
+
+    function parseNumericValue(rawVal) {
+      const cleaned = cleanCellText(rawVal).replace(/[$,\s]/g, '');
+      if (cleaned === '') return null;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : null;
+    }
+
+    function calculateAutoTotalSales(rawRecords) {
+      let runningTotal = 0;
+      let hasAnyValidLine = false;
+
+      rawRecords.forEach((rec) => {
+        const row = rec.data;
+        const headers = Object.keys(row).filter((k) => k !== '__sheetRowNum');
+        const qtyCol = findMatchingHeader(headers, QTY_TO_INVOICE_PATTERNS);
+        const priceCol = findMatchingHeader(headers, SALES_PRICE_PATTERNS);
+        if (!qtyCol || !priceCol) return;
+
+        const qty = parseNumericValue(row[qtyCol]);
+        const price = parseNumericValue(row[priceCol]);
+        if (qty !== null && price !== null) {
+          runningTotal += qty * price;
+          hasAnyValidLine = true;
+        }
+      });
+
+      if (!hasAnyValidLine) return '';
+      return (Math.round(runningTotal * 100) / 100).toFixed(2);
+    }
 
     function cleanCellText(val) {
       if (val === null || val === undefined) return '';
@@ -637,6 +725,7 @@
         showToast(`Loaded ${addedSheets} worksheet${addedSheets === 1 ? '' : 's'}.`, 'success');
         renderLoadedSheets();
         renderExtractionRules();
+        renderCalcRules();
         runMergeEngine();
       } else {
         showToast('No non-empty data tables were found in the selected file(s).', 'warning');
@@ -762,6 +851,80 @@
       }).join('');
     }
 
+    function renderCalcRules() {
+      const rules = state.calcRules;
+      els.calcRulesBadge.textContent = `${rules.length} rule${rules.length === 1 ? '' : 's'}`;
+
+      if (!rules.length) {
+        els.calcRulesList.innerHTML = `
+          <div class="p-3 rounded-lg bg-slate-950/60 border border-dashed border-slate-800 text-center text-[11px] text-slate-500">
+            No line-item calculation rules yet. Click <span class="text-emerald-300 font-medium">+ Add Multiply &amp; Sum Rule</span> to compute <code class="text-slate-400">Qty &times; Price</code> totals per Request.
+          </div>
+        `;
+        return;
+      }
+
+      const availableCols = getAllAvailableColumns();
+      els.calcRulesList.innerHTML = rules.map((rule) => {
+        const colOptions = (colSelected) => {
+          const baseOpts = availableCols.map((c) =>
+            `<option value="${escapeHtml(c)}" ${c === colSelected ? 'selected' : ''}>${escapeHtml(c)}</option>`
+          ).join('');
+          if (colSelected && !availableCols.includes(colSelected)) {
+            return `<option value="${escapeHtml(colSelected)}" selected>${escapeHtml(colSelected)}</option>` + baseOpts;
+          }
+          return baseOpts || '<option value="">(Load sheets first)</option>';
+        };
+
+        return `
+          <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[11px] text-slate-400">Sum (</span>
+            <select data-calc-id="${escapeHtml(rule.id)}" data-calc-field="colA" class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-emerald-300">
+              ${colOptions(rule.colA)}
+            </select>
+            <span class="text-[11px] font-mono text-slate-300">&times;</span>
+            <select data-calc-id="${escapeHtml(rule.id)}" data-calc-field="colB" class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-emerald-300">
+              ${colOptions(rule.colB)}
+            </select>
+            <span class="text-[11px] text-slate-400">) into</span>
+            <input type="text" data-calc-id="${escapeHtml(rule.id)}" data-calc-field="outputName" value="${escapeHtml(rule.outputName)}" placeholder="Total_Sales" class="w-40 rounded bg-slate-900 border border-emerald-700/60 px-2 py-1 text-[11px] font-medium text-white placeholder-slate-500" />
+            <button type="button" data-remove-calc="${escapeHtml(rule.id)}" class="ml-auto text-slate-500 hover:text-rose-400 p-1 rounded" title="Remove calculation rule">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function parseNumericCell(val) {
+      if (val === null || val === undefined) return NaN;
+      const cleaned = cleanCellText(val).replace(/[$,\s]/g, '');
+      if (!cleaned) return NaN;
+      return Number(cleaned);
+    }
+
+    function evaluateCalcRule(rule, rawRecords) {
+      if (!rule.colA || !rule.colB || !rule.outputName.trim()) return '';
+      let sum = 0;
+      let matchedAnyLine = false;
+
+      rawRecords.forEach((rec) => {
+        const row = rec.data;
+        if (!(rule.colA in row) || !(rule.colB in row)) return;
+        const a = parseNumericCell(row[rule.colA]);
+        const b = parseNumericCell(row[rule.colB]);
+        if (!Number.isNaN(a) && !Number.isNaN(b)) {
+          sum += a * b;
+          matchedAnyLine = true;
+        }
+      });
+
+      if (!matchedAnyLine) return '0';
+      return String(Math.round(sum * 100) / 100);
+    }
+
     function normalizeSingleKey(rawToken, normMode) {
       let trimmed = cleanCellText(rawToken);
       if (!trimmed) return '';
@@ -865,6 +1028,7 @@
       const strictFourDigit = els.cfgStrictFourDigit.checked;
       const sumNumeric = els.cfgSumNumeric.checked;
       const includeSourceMeta = els.cfgIncludeSourceMeta.checked;
+      const autoTotalSales = els.cfgAutoTotalSales.checked;
 
       state.problemRows = [];
       state.totalMatchedRowCount = 0;
@@ -997,9 +1161,16 @@
         .map((r) => r.outputName.trim())
         .filter((name, i, arr) => name !== '' && arr.indexOf(name) === i);
 
+      const calcRuleColumns = state.calcRules
+        .map((r) => r.outputName.trim())
+        .filter((name, i, arr) => name !== '' && arr.indexOf(name) === i);
+
       const finalColumns = ['Request No'];
       if (includeSourceMeta) {
         finalColumns.push('Present_In_All_Sources', 'Matched_Sources', 'Total_Rows');
+      }
+      if (autoTotalSales && !finalColumns.includes('Total_Sales')) {
+        finalColumns.push('Total_Sales');
       }
       customRuleColumns.forEach((c) => {
         if (!finalColumns.includes(c)) finalColumns.push(c);
@@ -1040,6 +1211,10 @@
             : `No (${matchedSourceCount}/${totalActiveSources})`;
           outRow['Matched_Sources'] = Array.from(entry.sources).join(', ');
           outRow['Total_Rows'] = entry.rowCount;
+        }
+
+        if (autoTotalSales) {
+          outRow['Total_Sales'] = calculateAutoTotalSales(entry.rawRecords);
         }
 
         // Populate custom extraction rules
@@ -1493,6 +1668,7 @@
 
       renderLoadedSheets();
       renderExtractionRules();
+      renderCalcRules();
       runMergeEngine();
       showToast('Loaded 3 sample spreadsheets (including multi-ID & problem rows).', 'success');
     }
@@ -1568,12 +1744,14 @@
       els.btnClearAll.addEventListener('click', () => {
         state.sheets = [];
         state.extractionRules = [];
+        state.calcRules = [];
         state.mergedRows = [];
         state.outputColumns = [];
         state.enabledColumns = new Set();
         state.problemRows = [];
         renderLoadedSheets();
         renderExtractionRules();
+        renderCalcRules();
         runMergeEngine();
         showToast('Cleared all loaded spreadsheets and rules.', 'info');
       });
@@ -1588,6 +1766,7 @@
             s.included = e.target.checked;
             renderLoadedSheets();
             renderExtractionRules();
+            renderCalcRules();
             runMergeEngine();
           }
           return;
@@ -1610,6 +1789,7 @@
         state.sheets = state.sheets.filter((s) => s.id !== id);
         renderLoadedSheets();
         renderExtractionRules();
+        renderCalcRules();
         runMergeEngine();
       });
 
@@ -1621,7 +1801,8 @@
         els.cfgCaseNormalize,
         els.cfgStrictFourDigit,
         els.cfgSumNumeric,
-        els.cfgIncludeSourceMeta
+        els.cfgIncludeSourceMeta,
+        els.cfgAutoTotalSales
       ].forEach((ctrl) => {
         ctrl.addEventListener('change', runMergeEngine);
       });
@@ -1670,6 +1851,53 @@
         const id = btn.getAttribute('data-remove-rule');
         state.extractionRules = state.extractionRules.filter((r) => r.id !== id);
         renderExtractionRules();
+        runMergeEngine();
+      });
+
+      // Line-Item Multiplication & Sum Rules Builder
+      els.btnAddCalcRule.addEventListener('click', () => {
+        const cols = getAllAvailableColumns();
+        const defaultQtyCol = cols.find((c) => /qty|quantity/i.test(c)) || cols[0] || '';
+        const defaultPriceCol = cols.find((c) => /price|rate|cost|unit/i.test(c) && c !== defaultQtyCol) || cols[1] || cols[0] || '';
+        state.calcRules.push({
+          id: `calc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          colA: defaultQtyCol,
+          colB: defaultPriceCol,
+          outputName: state.calcRules.length === 0 ? 'Total_Sales' : `Calculated_Total_${state.calcRules.length + 1}`
+        });
+        renderCalcRules();
+        runMergeEngine();
+      });
+
+      els.calcRulesList.addEventListener('input', (e) => {
+        const calcId = e.target.getAttribute('data-calc-id');
+        const field = e.target.getAttribute('data-calc-field');
+        if (!calcId || !field) return;
+        const rule = state.calcRules.find((r) => r.id === calcId);
+        if (rule) {
+          rule[field] = e.target.value;
+          runMergeEngine();
+        }
+      });
+
+      els.calcRulesList.addEventListener('change', (e) => {
+        const calcId = e.target.getAttribute('data-calc-id');
+        const field = e.target.getAttribute('data-calc-field');
+        if (!calcId || !field) return;
+        const rule = state.calcRules.find((r) => r.id === calcId);
+        if (rule) {
+          rule[field] = e.target.value;
+          renderCalcRules();
+          runMergeEngine();
+        }
+      });
+
+      els.calcRulesList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-calc]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-remove-calc');
+        state.calcRules = state.calcRules.filter((r) => r.id !== id);
+        renderCalcRules();
         runMergeEngine();
       });
 
