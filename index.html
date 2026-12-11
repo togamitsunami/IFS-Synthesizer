@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Request No // Multi-Sheet Excel Consolidator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0d131f',
+              950: '#080c14',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar for tactical dark UI */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d131f;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #26334a;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #384b6e;
+    }
+
+    /* Sticky first column and header for consolidated table */
+    .table-container {
+      max-height: 540px;
+      overflow: auto;
+      position: relative;
+    }
+    .consolidated-table th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: #151e2e;
+      box-shadow: inset 0 -1px 0 #26334a;
+    }
+    .consolidated-table th:first-child {
+      left: 0;
+      z-index: 30;
+      background-color: #192438;
+      box-shadow: inset -1px -1px 0 #26334a;
+    }
+    .consolidated-table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      background-color: #0f1726;
+      box-shadow: inset -1px 0 0 #1e293b;
+    }
+    .consolidated-table tr:hover td {
+      background-color: rgba(30, 41, 59, 0.7);
+    }
+    .consolidated-table tr:hover td:first-child {
+      background-color: #172338;
+    }
+
+    /* Subtle grid background */
+    .bg-tactical-grid {
+      background-size: 28px 28px;
+      background-image: 
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans min-h-screen bg-tactical-grid antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Toast / Status Banner Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800/90 bg-slate-925/90 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shadow-inner">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7c-2 0-3 1-3 3z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v16M4 10h16M4 15h16"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Request No // Sheet Consolidator</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              100% LOCAL / CLIENT-SIDE
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Relational multi-sheet joiner &amp; single-workbook Excel exporter</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <button id="btnLoadSample" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+          </svg>
+          Load Sample Data
+        </button>
+
+        <button id="btnClearAll" type="button" class="hidden px-3.5 py-2 rounded-lg text-xs font-medium bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-800/50 transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+          Clear All
+        </button>
+
+        <button id="btnExportExcel" type="button" disabled class="px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 text-white border border-cyan-400/30 shadow-lg shadow-cyan-950/50 transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          Download Consolidated .xlsx
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Grid: Drop Zone + Loaded Sheets + Merge Settings -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column (7 cols): Dropzone & Loaded Files/Sheets -->
+      <div class="lg:col-span-7 space-y-5">
+        <!-- Drag and Drop Zone -->
+        <div id="dropZone" class="group relative rounded-xl border-2 border-dashed border-slate-700 hover:border-cyan-500/70 bg-slate-900/70 hover:bg-slate-900 transition-all p-6 sm:p-8 text-center cursor-pointer">
+          <input id="fileInput" type="file" multiple accept=".xlsx,.xls,.csv,.xlsm,.ods" class="hidden" />
+          <div class="flex flex-col items-center justify-center space-y-3 pointer-events-none">
+            <div class="w-12 h-12 rounded-xl bg-slate-800 group-hover:bg-cyan-500/15 border border-slate-700 group-hover:border-cyan-500/40 flex items-center justify-center text-slate-400 group-hover:text-cyan-400 transition">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+              </svg>
+            </div>
+            <div>
+              <p class="text-sm sm:text-base font-semibold text-white">
+                Drag &amp; drop multiple Excel or CSV sheets here, or <span class="text-cyan-400 underline underline-offset-4">browse files</span>
+              </p>
+              <p class="text-xs text-slate-400 mt-1">
+                Supports <span class="font-mono text-slate-300">.xlsx</span>, <span class="font-mono text-slate-300">.xls</span>, and <span class="font-mono text-slate-300">.csv</span> &bull; Automatically reads every tab &amp; detects <span class="font-mono text-cyan-300">Request No</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loaded Files & Sheets Panel -->
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 overflow-hidden">
+          <div class="px-4 py-3 bg-slate-850/90 border-b border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Loaded Files &amp; Worksheets</h2>
+              <span id="sheetCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-800 text-slate-300 border border-slate-700">0 sheets</span>
+            </div>
+            <button id="btnAddMore" type="button" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium cursor-pointer">+ Add More Files</button>
+          </div>
+
+          <div id="loadedSheetsList" class="divide-y divide-slate-800/80 max-h-[340px] overflow-y-auto">
+            <!-- Empty state -->
+            <div class="p-8 text-center text-slate-500 text-xs">
+              No spreadsheets loaded yet. Drop your files above or click <strong class="text-slate-400">Load Sample Data</strong> to see it in action.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column (5 cols): Merge & Column Configuration -->
+      <div class="lg:col-span-5">
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 overflow-hidden h-full flex flex-col">
+          <div class="px-4 py-3 bg-slate-850/90 border-b border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+              </svg>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Merge &amp; Column Rules</h2>
+            </div>
+            <span class="text-[11px] font-mono text-slate-400">Auto-updates live</span>
+          </div>
+
+          <div class="p-4 space-y-4 text-xs flex-1">
+            <!-- Output Primary Key Header -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cfgKeyLabel" class="block font-medium text-slate-300 mb-1">Output Primary Key Header</label>
+                <input id="cfgKeyLabel" type="text" value="Request No" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 font-mono text-xs" />
+              </div>
+              <div>
+                <label for="cfgCaseNormalize" class="block font-medium text-slate-300 mb-1">Key Matching Normalization</label>
+                <select id="cfgCaseNormalize" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 text-xs">
+                  <option value="trim_upper">Trim &amp; Case-Insensitive (Recommended)</option>
+                  <option value="trim_exact">Trim Whitespace Only (Case-Sensitive)</option>
+                  <option value="strip_leading_zeros">Strip Leading Zeros (e.g. 00123 → 123)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Multi-Value Handling Mode -->
+            <div>
+              <label for="cfgMultiMode" class="block font-medium text-slate-300 mb-1">
+                When a <span class="font-mono text-cyan-300">Request No</span> Has Multiple Rows in a Sheet
+              </label>
+              <select id="cfgMultiMode" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 text-xs">
+                <option value="combine">Combine Unique Values in One Cell (Delimiter)</option>
+                <option value="expand">Expand to Numbered Columns (Col_1, Col_2, Col_3...)</option>
+                <option value="first">Keep First Non-Empty Value Only</option>
+              </select>
+            </div>
+
+            <!-- Delimiter & Numeric Sum Row -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <div id="delimiterWrapper">
+                <label for="cfgDelimiter" class="block font-medium text-slate-300 mb-1">Multi-Value Delimiter</label>
+                <select id="cfgDelimiter" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 font-mono text-xs">
+                  <option value=" | ">Pipe ( " | " )</option>
+                  <option value=", ">Comma ( ", " )</option>
+                  <option value="; ">Semicolon ( "; " )</option>
+                  <option value="\n">Newline (Alt+Enter in Excel)</option>
+                </select>
+              </div>
+
+              <div class="pt-4 sm:pt-5">
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <input id="cfgSumNumeric" type="checkbox" class="w-4 h-4 rounded bg-slate-950 border-slate-600 text-cyan-500 focus:ring-cyan-500/40" />
+                  <span class="text-slate-300 font-medium">Sum numeric columns (Hours, Cost, Qty)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Column Naming Mode -->
+            <div>
+              <label for="cfgColNaming" class="block font-medium text-slate-300 mb-1">Duplicate Column Header Strategy</label>
+              <select id="cfgColNaming" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-slate-100 text-xs">
+                <option value="smart_prefix">Smart Prefix — Only prefix when two sheets share a column name</option>
+                <option value="always_prefix">Always Prefix — Tag every column with [SheetName]</option>
+                <option value="merge_same">Merge Identical Names — Combine same-named columns across sheets</option>
+              </select>
+            </div>
+
+            <!-- Collapsible Column Selector / Filter -->
+            <div class="border border-slate-800 rounded-lg bg-slate-950/60 overflow-hidden">
+              <button id="btnToggleColFilter" type="button" class="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition cursor-pointer">
+                <span class="font-medium text-slate-300 flex items-center gap-2">
+                  <span>Filter Output Columns</span>
+                  <span id="colFilterCountBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[11px]">0 / 0</span>
+                </span>
+                <svg id="colFilterChevron" class="w-4 h-4 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                </svg>
+              </button>
+
+              <div id="colFilterPanel" class="hidden border-t border-slate-800 p-3 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <input id="colFilterSearch" type="text" placeholder="Filter column names..." class="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none" />
+                  <button id="btnColsAll" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-cyan-300 cursor-pointer">All</button>
+                  <button id="btnColsNone" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer">None</button>
+                </div>
+                <div id="colFilterCheckboxes" class="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                  <p class="text-slate-500 text-[11px] col-span-2">Load sheets to select output columns.</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Summary Row -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Unique Requests</p>
+          <p id="kpiUniqueRequests" class="text-2xl font-bold font-mono text-white mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Active Sources Merged</p>
+          <p id="kpiActiveSources" class="text-2xl font-bold font-mono text-emerald-400 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Output Columns</p>
+          <p id="kpiOutputColumns" class="text-2xl font-bold font-mono text-indigo-400 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Blank / Skipped Rows</p>
+          <p id="kpiSkippedRows" class="text-2xl font-bold font-mono text-amber-400 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Output Workspace: Tabs + Search + Consolidated Table & Single Request Inspector -->
+    <div class="rounded-xl bg-slate-900/80 border border-slate-800 overflow-hidden">
+      <!-- Toolbar & Tabs -->
+      <div class="px-4 py-3 bg-slate-850/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <!-- Tab Switcher -->
+        <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+          <button id="tabBtnTable" type="button" class="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-cyan-600 text-white shadow transition cursor-pointer">
+            Consolidated Table Preview
+          </button>
+          <button id="tabBtnInspector" type="button" class="px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer">
+            Single Request Inspector
+          </button>
+        </div>
+
+        <!-- Search & Pagination Info -->
+        <div class="flex items-center gap-3 flex-1 sm:flex-initial justify-end">
+          <div class="relative w-full sm:w-72">
+            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <input id="searchInput" type="text" placeholder="Search Request No or any value..." class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-xs text-slate-200" />
+          </div>
+          <span id="previewBadge" class="hidden md:inline-block text-[11px] font-mono text-slate-400 whitespace-nowrap">
+            Showing 0 of 0
+          </span>
+        </div>
+      </div>
+
+      <!-- TAB 1: Consolidated Table Preview -->
+      <div id="viewTable" class="block">
+        <div id="tableContainer" class="table-container">
+          <div class="p-14 text-center space-y-2">
+            <p class="text-sm font-medium text-slate-400">Your consolidated Excel table will appear here</p>
+            <p class="text-xs text-slate-500">Every unique <span class="font-mono text-slate-400">Request No</span> becomes a row, with all associated fields from every sheet filled across columns.</p>
+          </div>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div id="paginationBar" class="hidden px-4 py-2.5 bg-slate-925 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+          <div id="paginationText">Page 1 of 1</div>
+          <div class="flex items-center gap-2">
+            <button id="btnPrevPage" type="button" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 cursor-pointer disabled:cursor-not-allowed">Previous</button>
+            <button id="btnNextPage" type="button" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 cursor-pointer disabled:cursor-not-allowed">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Single Request Inspector -->
+      <div id="viewInspector" class="hidden p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-950/80 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center gap-3 flex-wrap">
+            <label for="inspectorSelect" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Inspect Request No:</label>
+            <select id="inspectorSelect" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-cyan-500 focus:outline-none text-cyan-300 font-mono text-xs min-w-[200px]">
+              <option value="">-- No Requests Loaded --</option>
+            </select>
+            <div class="flex items-center gap-1">
+              <button id="btnInspectorPrev" type="button" title="Previous Request" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              </button>
+              <button id="btnInspectorNext" type="button" title="Next Request" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+              </button>
+            </div>
+          </div>
+          <div id="inspectorMeta" class="text-xs text-slate-400 font-mono">
+            0 matching sources
+          </div>
+        </div>
+
+        <div id="inspectorCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div class="col-span-full p-10 text-center text-xs text-slate-500">
+            Load spreadsheets and select a <span class="font-mono text-slate-400">Request No</span> to inspect all associated data points grouped by source sheet.
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * Application State
+     */
+    const state = {
+      // Array of parsed sheet objects:
+      // { id, fileName, sheetName, displayName, enabled, headerRowIndex, headers, rows, joinKeyCol }
+      sheets: [],
+      // Computed merge results
+      mergedHeaders: [],       // All available output headers (excluding primary key)
+      selectedColumns: new Set(), // Active output headers user wants to keep
+      mergedRows: [],          // Array of objects: { _keyRaw, _keyNorm, [colName]: value, _bySource: { [sheetId]: [rowObj, ...] } }
+      skippedBlankRows: 0,
+      // UI state
+      activeTab: 'table',
+      searchQuery: '',
+      currentPage: 1,
+      pageSize: 50,
+      inspectedKeyNorm: ''
+    };
+
+    // Priority regex patterns for auto-detecting the Request No column
+    const KEY_PATTERNS = [
+      /^request[\s_-]*no\.?$/i,
+      /^request[\s_-]*number$/i,
+      /^request[\s_-]*id$/i,
+      /^req[\s_-]*no\.?$/i,
+      /^req[\s_-]*#$/i,
+      /^request[\s_-]*#$/i,
+      /^request$/i,
+      /^wo[\s_-]*no\.?$/i,
+      /^work[\s_-]*order$/i
+    ];
+
+    /**
+     * DOM References
+     */
+    const els = {
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      btnAddMore: document.getElementById('btnAddMore'),
+      btnLoadSample: document.getElementById('btnLoadSample'),
+      btnClearAll: document.getElementById('btnClearAll'),
+      btnExportExcel: document.getElementById('btnExportExcel'),
+      loadedSheetsList: document.getElementById('loadedSheetsList'),
+      sheetCountBadge: document.getElementById('sheetCountBadge'),
+
+      cfgKeyLabel: document.getElementById('cfgKeyLabel'),
+      cfgCaseNormalize: document.getElementById('cfgCaseNormalize'),
+      cfgMultiMode: document.getElementById('cfgMultiMode'),
+      cfgDelimiter: document.getElementById('cfgDelimiter'),
+      delimiterWrapper: document.getElementById('delimiterWrapper'),
+      cfgSumNumeric: document.getElementById('cfgSumNumeric'),
+      cfgColNaming: document.getElementById('cfgColNaming'),
+
+      btnToggleColFilter: document.getElementById('btnToggleColFilter'),
+      colFilterChevron: document.getElementById('colFilterChevron'),
+      colFilterPanel: document.getElementById('colFilterPanel'),
+      colFilterCountBadge: document.getElementById('colFilterCountBadge'),
+      colFilterSearch: document.getElementById('colFilterSearch'),
+      btnColsAll: document.getElementById('btnColsAll'),
+      btnColsNone: document.getElementById('btnColsNone'),
+      colFilterCheckboxes: document.getElementById('colFilterCheckboxes'),
+
+      kpiUniqueRequests: document.getElementById('kpiUniqueRequests'),
+      kpiActiveSources: document.getElementById('kpiActiveSources'),
+      kpiOutputColumns: document.getElementById('kpiOutputColumns'),
+      kpiSkippedRows: document.getElementById('kpiSkippedRows'),
+
+      tabBtnTable: document.getElementById('tabBtnTable'),
+      tabBtnInspector: document.getElementById('tabBtnInspector'),
+      searchInput: document.getElementById('searchInput'),
+      previewBadge: document.getElementById('previewBadge'),
+
+      viewTable: document.getElementById('viewTable'),
+      tableContainer: document.getElementById('tableContainer'),
+      paginationBar: document.getElementById('paginationBar'),
+      paginationText: document.getElementById('paginationText'),
+      btnPrevPage: document.getElementById('btnPrevPage'),
+      btnNextPage: document.getElementById('btnNextPage'),
+
+      viewInspector: document.getElementById('viewInspector'),
+      inspectorSelect: document.getElementById('inspectorSelect'),
+      btnInspectorPrev: document.getElementById('btnInspectorPrev'),
+      btnInspectorNext: document.getElementById('btnInspectorNext'),
+      inspectorMeta: document.getElementById('inspectorMeta'),
+      inspectorCards: document.getElementById('inspectorCards'),
+
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    /**
+     * Utility: Non-blocking Toast Notification
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-cyan-500/40 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-500/40 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      els.toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    /**
+     * Utility: Escape HTML safely
+     */
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return '';
+      return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Smart Header Row Detection & Sheet Parsing
+     * Scans the first 15 rows to skip blank or report-banner title rows and locate the true header row.
+     */
+    function parseWorksheetToStructuredData(ws, fileName, sheetName) {
+      const rawMatrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+      if (!rawMatrix || rawMatrix.length === 0) return null;
+
+      // Score top 15 rows to find the best header row
+      let bestRowIdx = 0;
+      let bestScore = -1;
+      const scanLimit = Math.min(15, rawMatrix.length);
+
+      for (let r = 0; r < scanLimit; r++) {
+        const row = rawMatrix[r];
+        if (!Array.isArray(row)) continue;
+
+        let nonEmptyCount = 0;
+        let hasKeyMatch = false;
+        let stringCells = 0;
+
+        row.forEach(cell => {
+          const s = String(cell ?? '').trim();
+          if (s.length > 0) {
+            nonEmptyCount++;
+            if (isNaN(Number(s))) stringCells++;
+            if (KEY_PATTERNS.some(rx => rx.test(s))) {
+              hasKeyMatch = true;
+            }
+          }
+        });
+
+        if (nonEmptyCount === 0) continue;
+        // Prefer rows with a known Request No header match and multiple text column headers
+        const score = (hasKeyMatch ? 100 : 0) + (stringCells * 2) + nonEmptyCount;
+        if (score > bestScore) {
+          bestScore = score;
+          bestRowIdx = r;
+        }
+      }
+
+      const rawHeaderRow = rawMatrix[bestRowIdx] || [];
+      const headers = [];
+      const seenHeaders = new Map();
+
+      rawHeaderRow.forEach((cell, idx) => {
+        let h = String(cell ?? '').trim();
+        if (!h) h = `Column_${idx + 1}`;
+        // Deduplicate identical headers within the same sheet
+        if (seenHeaders.has(h)) {
+          const count = seenHeaders.get(h) + 1;
+          seenHeaders.set(h, count);
+          h = `${h}_${count}`;
+        } else {
+          seenHeaders.set(h, 1);
+        }
+        headers.push(h);
+      });
+
+      // Extract data rows below header row
+      const rows = [];
+      for (let r = bestRowIdx + 1; r < rawMatrix.length; r++) {
+        const rawRow = rawMatrix[r];
+        if (!Array.isArray(rawRow)) continue;
+
+        const rowObj = {};
+        let hasAnyData = false;
+
+        headers.forEach((h, cIdx) => {
+          const val = rawRow[cIdx] !== undefined && rawRow[cIdx] !== null ? String(rawRow[cIdx]).trim() : '';
+          if (val !== '') hasAnyData = true;
+          rowObj[h] = val;
+        });
+
+        if (hasAnyData) {
+          rows.push(rowObj);
+        }
+      }
+
+      if (rows.length === 0) return null;
+
+      // Auto-detect Join Key column
+      let detectedKey = headers[0];
+      for (const pattern of KEY_PATTERNS) {
+        const match = headers.find(h => pattern.test(h.trim()));
+        if (match) {
+          detectedKey = match;
+          break;
+        }
+      }
+
+      const cleanFileBase = fileName.replace(/\.[^/.]+$/, '');
+      const displayName = cleanFileBase.toLowerCase() === sheetName.toLowerCase()
+        ? cleanFileBase
+        : `${cleanFileBase} › ${sheetName}`;
+
+      return {
+        id: 'sh_' + Math.random().toString(36).slice(2, 10),
+        fileName,
+        sheetName,
+        displayName,
+        enabled: true,
+        headerRowIndex: bestRowIdx + 1,
+        headers,
+        rows,
+        joinKeyCol: detectedKey
+      };
+    }
+
+    /**
+     * File Ingestion Handler
+     */
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      let addedSheets = 0;
+
+      for (const file of files) {
+        try {
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            showToast(`No worksheets found in ${file.name}`, 'warn');
+            continue;
+          }
+
+          workbook.SheetNames.forEach(sheetName => {
+            const ws = workbook.Sheets[sheetName];
+            const parsed = parseWorksheetToStructuredData(ws, file.name, sheetName);
+            if (parsed) {
+              state.sheets.push(parsed);
+              addedSheets++;
+            }
+          });
+        } catch (err) {
+          console.error('Error reading file:', file.name, err);
+          showToast(`Failed to parse "${file.name}". Ensure it is a valid Excel or CSV file.`, 'error');
+        }
+      }
+
+      if (addedSheets > 0) {
+        showToast(`Loaded ${addedSheets} worksheet(s) from ${files.length} file(s).`, 'success');
+        rebuildMergeAndRender(true);
+      } else {
+        showToast('No usable data rows were found in the uploaded file(s).', 'warn');
+      }
+    }
+
+    /**
+     * Normalize Join Key according to user rule
+     */
+    function normalizeKey(rawKey) {
+      const str = String(rawKey ?? '').trim();
+      if (!str) return '';
+      const mode = els.cfgCaseNormalize.value;
+      if (mode === 'trim_exact') return str;
+      if (mode === 'strip_leading_zeros') {
+        return str.replace(/^0+(?=\d)/, '').toUpperCase();
+      }
+      return str.toUpperCase();
+    }
+
+    /**
+     * Core Relational Merge Engine
+     * Joins all enabled sheets around their chosen Request No column.
+     */
+    function runMergeEngine(resetColumnSelection = false) {
+      const activeSheets = state.sheets.filter(s => s.enabled);
+      const multiMode = els.cfgMultiMode.value;
+      const colNaming = els.cfgColNaming.value;
+      const sumNumeric = els.cfgSumNumeric.checked;
+      const rawDelimiter = els.cfgDelimiter.value;
+      const delimiter = rawDelimiter === '\\n' ? '\n' : rawDelimiter;
+
+      if (activeSheets.length === 0) {
+        state.mergedHeaders = [];
+        state.selectedColumns.clear();
+        state.mergedRows = [];
+        state.skippedBlankRows = 0;
+        return;
+      }
+
+      // 1. Detect column name collisions across sheets (excluding each sheet's joinKeyCol)
+      const colFrequency = new Map();
+      activeSheets.forEach(sheet => {
+        const uniqueSheetCols = new Set(sheet.headers.filter(h => h !== sheet.joinKeyCol));
+        uniqueSheetCols.forEach(col => {
+          colFrequency.set(col, (colFrequency.get(col) || 0) + 1);
+        });
+      });
+
+      // Helper to resolve output column base name for a given sheet + source column
+      const getOutputBaseColName = (sheet, srcCol) => {
+        if (colNaming === 'always_prefix') {
+          return `[${sheet.displayName}] ${srcCol}`;
+        }
+        if (colNaming === 'merge_same') {
+          return srcCol;
+        }
+        // smart_prefix (default): prefix only if another sheet also has this column name
+        if ((colFrequency.get(srcCol) || 0) > 1) {
+          return `[${sheet.displayName}] ${srcCol}`;
+        }
+        return srcCol;
+      };
+
+      // 2. Group rows by normalized Request No
+      const requestMap = new Map(); // normKey -> { _keyRaw, _keyNorm, colValues: Map<baseCol, string[]>, _bySource: {} }
+      let skippedBlank = 0;
+
+      // Track column ordering cleanly as encountered across sheets
+      const orderedBaseCols = [];
+      const seenBaseCols = new Set();
+
+      activeSheets.forEach(sheet => {
+        sheet.headers.forEach(h => {
+          if (h === sheet.joinKeyCol) return;
+          const outCol = getOutputBaseColName(sheet, h);
+          if (!seenBaseCols.has(outCol)) {
+            seenBaseCols.add(outCol);
+            orderedBaseCols.push(outCol);
+          }
+        });
+
+        sheet.rows.forEach(row => {
+          const rawKey = String(row[sheet.joinKeyCol] ?? '').trim();
+          const normKey = normalizeKey(rawKey);
+
+          if (!normKey) {
+            skippedBlank++;
+            return;
+          }
+
+          if (!requestMap.has(normKey)) {
+            requestMap.set(normKey, {
+              _keyRaw: rawKey,
+              _keyNorm: normKey,
+              colValues: new Map(),
+              _bySource: {}
+            });
+          }
+
+          const record = requestMap.get(normKey);
+
+          // Store raw source row for the Single Request Inspector
+          if (!record._bySource[sheet.id]) {
+            record._bySource[sheet.id] = [];
+          }
+          record._bySource[sheet.id].push(row);
+
+          // Collect associated column values
+          sheet.headers.forEach(h => {
+            if (h === sheet.joinKeyCol) return;
+            const val = String(row[h] ?? '').trim();
+            if (val === '') return;
+
+            const outCol = getOutputBaseColName(sheet, h);
+            if (!record.colValues.has(outCol)) {
+              record.colValues.set(outCol, []);
+            }
+            record.colValues.get(outCol).push(val);
+          });
+        });
+      });
+
+      // 3. Determine final output column list (handling "expand" mode numbered columns if chosen)
+      const finalHeaders = [];
+      const maxExpansionPerCol = new Map();
+
+      if (multiMode === 'expand') {
+        orderedBaseCols.forEach(baseCol => {
+          let maxCount = 1;
+          requestMap.forEach(rec => {
+            const vals = rec.colValues.get(baseCol);
+            if (vals && vals.length > maxCount) {
+              // If sumNumeric is enabled and all values are numeric, don't expand—sum instead
+              const allNumeric = sumNumeric && vals.every(v => !isNaN(Number(v.replace(/,/g, ''))));
+              if (!allNumeric) {
+                maxCount = vals.length;
+              }
+            }
+          });
+          maxExpansionPerCol.set(baseCol, maxCount);
+          if (maxCount === 1) {
+            finalHeaders.push(baseCol);
+          } else {
+            for (let i = 1; i <= maxCount; i++) {
+              finalHeaders.push(`${baseCol}_${i}`);
+            }
+          }
+        });
+      } else {
+        orderedBaseCols.forEach(baseCol => finalHeaders.push(baseCol));
+      }
+
+      // 4. Materialize flattened output rows
+      const materializedRows = [];
+
+      requestMap.forEach(rec => {
+        const flatRow = {
+          _keyRaw: rec._keyRaw,
+          _keyNorm: rec._keyNorm,
+          _bySource: rec._bySource
+        };
+
+        orderedBaseCols.forEach(baseCol => {
+          const vals = rec.colValues.get(baseCol) || [];
+          if (vals.length === 0) {
+            if (multiMode === 'expand' && (maxExpansionPerCol.get(baseCol) || 1) > 1) {
+              const count = maxExpansionPerCol.get(baseCol);
+              for (let i = 1; i <= count; i++) flatRow[`${baseCol}_${i}`] = '';
+            } else {
+              flatRow[baseCol] = '';
+            }
+            return;
+          }
+
+          // Check numeric aggregation if enabled
+          if (sumNumeric && vals.length > 1) {
+            const parsedNums = vals.map(v => Number(v.replace(/[$,]/g, '')));
+            if (parsedNums.every(n => !isNaN(n) && isFinite(n))) {
+              const total = parsedNums.reduce((acc, n) => acc + n, 0);
+              // Round cleanly to avoid floating-point artifacts
+              const rounded = Math.round(total * 10000) / 10000;
+              if (multiMode === 'expand' && (maxExpansionPerCol.get(baseCol) || 1) > 1) {
+                flatRow[`${baseCol}_1`] = rounded;
+              } else {
+                flatRow[baseCol] = rounded;
+              }
+              return;
+            }
+          }
+
+          if (multiMode === 'first') {
+            flatRow[baseCol] = vals[0];
+          } else if (multiMode === 'expand') {
+            const count = maxExpansionPerCol.get(baseCol) || 1;
+            if (count === 1) {
+              flatRow[baseCol] = vals[0];
+            } else {
+              for (let i = 1; i <= count; i++) {
+                flatRow[`${baseCol}_${i}`] = vals[i - 1] ?? '';
+              }
+            }
+          } else {
+            // 'combine': Deduplicate while preserving insertion order
+            const uniqueVals = Array.from(new Set(vals));
+            flatRow[baseCol] = uniqueVals.join(delimiter);
+          }
+        });
+
+        materializedRows.push(flatRow);
+      });
+
+      // Natural sort by Request No (so REQ-2 comes before REQ-10)
+      materializedRows.sort((a, b) =>
+        a._keyRaw.localeCompare(b._keyRaw, undefined, { numeric: true, sensitivity: 'base' })
+      );
+
+      // Update selected columns set
+      const prevSelected = new Set(state.selectedColumns);
+      state.mergedHeaders = finalHeaders;
+      if (resetColumnSelection || prevSelected.size === 0) {
+        state.selectedColumns = new Set(finalHeaders);
+      } else {
+        const nextSelected = new Set();
+        finalHeaders.forEach(h => {
+          if (prevSelected.has(h)) nextSelected.add(h);
+        });
+        // If all previously selected columns vanished due to mode change, select all
+        state.selectedColumns = nextSelected.size > 0 ? nextSelected : new Set(finalHeaders);
+      }
+
+      state.mergedRows = materializedRows;
+      state.skippedBlankRows = skippedBlank;
+    }
+
+    /**
+     * Render Loaded Sheets List
+     */
+    function renderLoadedSheets() {
+      const count = state.sheets.length;
+      els.sheetCountBadge.textContent = `${count} ${count === 1 ? 'sheet' : 'sheets'}`;
+      els.btnClearAll.classList.toggle('hidden', count === 0);
+
+      if (count === 0) {
+        els.loadedSheetsList.innerHTML = `
+          <div class="p-8 text-center text-slate-500 text-xs">
+            No spreadsheets loaded yet. Drop your files above or click <strong class="text-slate-400">Load Sample Data</strong> to see it in action.
+          </div>`;
+        return;
+      }
+
+      els.loadedSheetsList.innerHTML = state.sheets.map(sheet => {
+        const optionsHtml = sheet.headers.map(h => `
+          <option value="${escapeHtml(h)}" ${h === sheet.joinKeyCol ? 'selected' : ''}>${escapeHtml(h)}</option>
+        `).join('');
+
+        return `
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-850/50 transition ${sheet.enabled ? '' : 'opacity-50'}">
+            <div class="flex items-start gap-3 min-w-0">
+              <input type="checkbox" data-action="toggle-sheet" data-id="${sheet.id}" ${sheet.enabled ? 'checked' : ''}
+                class="mt-1 w-4 h-4 rounded bg-slate-950 border-slate-600 text-cyan-500 focus:ring-cyan-500/40 cursor-pointer" />
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-semibold text-slate-100 truncate" title="${escapeHtml(sheet.fileName)}">${escapeHtml(sheet.displayName)}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                    ${sheet.rows.length.toLocaleString()} rows
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800/60 text-slate-400">
+                    ${sheet.headers.length} cols
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate mt-0.5">File: ${escapeHtml(sheet.fileName)} (Header row #${sheet.headerRowIndex})</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+              <label class="text-[11px] text-slate-400 whitespace-nowrap">Join Key:</label>
+              <select data-action="change-key" data-id="${sheet.id}"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-cyan-300 font-mono text-xs max-w-[175px]">
+                ${optionsHtml}
+              </select>
+              <button type="button" data-action="remove-sheet" data-id="${sheet.id}" title="Remove worksheet"
+                class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Render Column Filter Checkboxes
+     */
+    function renderColumnFilter() {
+      const total = state.mergedHeaders.length;
+      const selected = state.selectedColumns.size;
+      els.colFilterCountBadge.textContent = `${selected} / ${total}`;
+
+      if (total === 0) {
+        els.colFilterCheckboxes.innerHTML = `<p class="text-slate-500 text-[11px] col-span-2">Load sheets to select output columns.</p>`;
+        return;
+      }
+
+      const q = els.colFilterSearch.value.trim().toLowerCase();
+      const filtered = q
+        ? state.mergedHeaders.filter(h => h.toLowerCase().includes(q))
+        : state.mergedHeaders;
+
+      if (filtered.length === 0) {
+        els.colFilterCheckboxes.innerHTML = `<p class="text-slate-500 text-[11px] col-span-2">No columns match "${escapeHtml(q)}".</p>`;
+        return;
+      }
+
+      els.colFilterCheckboxes.innerHTML = filtered.map(col => `
+        <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800/70 cursor-pointer text-[11px] text-slate-300 truncate" title="${escapeHtml(col)}">
+          <input type="checkbox" data-col-toggle="${escapeHtml(col)}" ${state.selectedColumns.has(col) ? 'checked' : ''}
+            class="w-3.5 h-3.5 rounded bg-slate-900 border-slate-600 text-cyan-500 focus:ring-0 shrink-0" />
+          <span class="truncate">${escapeHtml(col)}</span>
+        </label>
+      `).join('');
+    }
+
+    /**
+     * Update KPI Summary Cards
+     */
+    function renderKPIs() {
+      const activeSources = state.sheets.filter(s => s.enabled).length;
+      els.kpiUniqueRequests.textContent = state.mergedRows.length.toLocaleString();
+      els.kpiActiveSources.textContent = activeSources.toLocaleString();
+      els.kpiOutputColumns.textContent = (state.mergedRows.length > 0 ? state.selectedColumns.size + 1 : 0).toLocaleString();
+      els.kpiSkippedRows.textContent = state.skippedBlankRows.toLocaleString();
+
+      els.btnExportExcel.disabled = state.mergedRows.length === 0;
+    }
+
+    /**
+     * Get Search-Filtered Merged Rows
+     */
+    function getFilteredRows() {
+      const q = state.searchQuery.trim().toLowerCase();
+      if (!q) return state.mergedRows;
+
+      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
+      return state.mergedRows.filter(row => {
+        if (row._keyRaw.toLowerCase().includes(q)) return true;
+        return activeCols.some(col => String(row[col] ?? '').toLowerCase().includes(q));
+      });
+    }
+
+    /**
+     * Render Consolidated Data Table (Tab 1)
+     */
+    function renderConsolidatedTable() {
+      const keyHeader = els.cfgKeyLabel.value.trim() || 'Request No';
+      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
+      const filteredRows = getFilteredRows();
+
+      if (state.mergedRows.length === 0) {
+        els.previewBadge.textContent = 'Showing 0 of 0';
+        els.paginationBar.classList.add('hidden');
+        els.tableContainer.innerHTML = `
+          <div class="p-14 text-center space-y-2">
+            <p class="text-sm font-medium text-slate-400">Your consolidated Excel table will appear here</p>
+            <p class="text-xs text-slate-500">Every unique <span class="font-mono text-slate-400">${escapeHtml(keyHeader)}</span> becomes a row, with all associated fields from every sheet filled across columns.</p>
+          </div>`;
+        return;
+      }
+
+      if (filteredRows.length === 0) {
+        els.previewBadge.textContent = `Showing 0 of ${state.mergedRows.length.toLocaleString()}`;
+        els.paginationBar.classList.add('hidden');
+        els.tableContainer.innerHTML = `
+          <div class="p-12 text-center text-xs text-slate-400">
+            No matching requests found for <span class="font-mono text-cyan-300">"${escapeHtml(state.searchQuery)}"</span>.
+          </div>`;
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(filteredRows.length / state.pageSize));
+      if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+      const startIdx = (state.currentPage - 1) * state.pageSize;
+      const pageRows = filteredRows.slice(startIdx, startIdx + state.pageSize);
+
+      els.previewBadge.textContent = `Showing ${startIdx + 1}–${startIdx + pageRows.length} of ${filteredRows.length.toLocaleString()}`;
+
+      // Render pagination bar if more than 1 page
+      if (totalPages > 1) {
+        els.paginationBar.classList.remove('hidden');
+        els.paginationText.textContent = `Page ${state.currentPage} of ${totalPages} (${filteredRows.length.toLocaleString()} requests)`;
+        els.btnPrevPage.disabled = state.currentPage <= 1;
+        els.btnNextPage.disabled = state.currentPage >= totalPages;
+      } else {
+        els.paginationBar.classList.add('hidden');
+      }
+
+      const theadHtml = `
+        <thead>
+          <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            <th class="px-4 py-3 whitespace-nowrap font-mono text-cyan-300">${escapeHtml(keyHeader)}</th>
+            ${activeCols.map(col => `<th class="px-4 py-3 whitespace-nowrap">${escapeHtml(col)}</th>`).join('')}
+          </tr>
+        </thead>
+      `;
+
+      const tbodyHtml = `
+        <tbody class="divide-y divide-slate-800/70 text-xs">
+          ${pageRows.map(row => `
+            <tr class="transition-colors">
+              <td class="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-cyan-300">
+                <button type="button" data-inspect-key="${escapeHtml(row._keyNorm)}" class="hover:underline text-left cursor-pointer" title="Inspect all associated records for ${escapeHtml(row._keyRaw)}">
+                  ${escapeHtml(row._keyRaw)}
+                </button>
+              </td>
+              ${activeCols.map(col => {
+                const val = row[col];
+                const isEmpty = val === '' || val === null || val === undefined;
+                return `<td class="px-4 py-2.5 max-w-[320px] truncate ${isEmpty ? 'text-slate-600' : 'text-slate-200'}" title="${escapeHtml(val)}">${isEmpty ? '—' : escapeHtml(val)}</td>`;
+              }).join('')}
+            </tr>
+          `).join('')}
+        </tbody>
+      `;
+
+      els.tableContainer.innerHTML = `<table class="consolidated-table w-full border-collapse">${theadHtml}${tbodyHtml}</table>`;
+    }
+
+    /**
+     * Render Single Request Inspector (Tab 2)
+     */
+    function renderInspector() {
+      const rows = getFilteredRows();
+
+      if (rows.length === 0) {
+        els.inspectorSelect.innerHTML = `<option value="">-- No Requests Available --</option>`;
+        els.inspectorMeta.textContent = '0 matching sources';
+        els.inspectorCards.innerHTML = `
+          <div class="col-span-full p-10 text-center text-xs text-slate-500">
+            Load spreadsheets and select a <span class="font-mono text-slate-400">Request No</span> to inspect all associated data points grouped by source sheet.
+          </div>`;
+        return;
+      }
+
+      // Ensure inspectedKeyNorm is valid in current filtered set
+      let currentIndex = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
+      if (currentIndex === -1) {
+        currentIndex = 0;
+        state.inspectedKeyNorm = rows[0]._keyNorm;
+      }
+
+      els.inspectorSelect.innerHTML = rows.map(r => `
+        <option value="${escapeHtml(r._keyNorm)}" ${r._keyNorm === state.inspectedKeyNorm ? 'selected' : ''}>
+          ${escapeHtml(r._keyRaw)}
+        </option>
+      `).join('');
+
+      const activeRecord = rows[currentIndex];
+      const activeSheets = state.sheets.filter(s => s.enabled);
+      const matchedSheets = activeSheets.filter(s => activeRecord._bySource[s.id] && activeRecord._bySource[s.id].length > 0);
+
+      els.inspectorMeta.textContent = `Found in ${matchedSheets.length} of ${activeSheets.length} active sheet(s) • Record ${currentIndex + 1} of ${rows.length}`;
+      els.btnInspectorPrev.disabled = currentIndex <= 0;
+      els.btnInspectorNext.disabled = currentIndex >= rows.length - 1;
+
+      if (matchedSheets.length === 0) {
+        els.inspectorCards.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-500">No source rows found for this key.</div>`;
+        return;
+      }
+
+      els.inspectorCards.innerHTML = matchedSheets.map(sheet => {
+        const sourceRows = activeRecord._bySource[sheet.id] || [];
+        const dataCols = sheet.headers.filter(h => h !== sheet.joinKeyCol);
+
+        const entriesHtml = sourceRows.map((sRow, idx) => `
+          <div class="${idx > 0 ? 'pt-3 mt-3 border-t border-slate-800/90' : ''} space-y-1.5">
+            ${sourceRows.length > 1 ? `<div class="text-[10px] font-mono uppercase tracking-wider text-amber-400">Row #${idx + 1}</div>` : ''}
+            ${dataCols.map(col => {
+              const v = sRow[col];
+              return `
+                <div class="flex items-start justify-between gap-3 text-xs">
+                  <span class="text-slate-400 shrink-0">${escapeHtml(col)}:</span>
+                  <span class="font-medium text-right break-words ${v ? 'text-slate-100' : 'text-slate-600'}">${v ? escapeHtml(v) : '—'}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `).join('');
+
+        return `
+          <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-800">
+                <h3 class="text-xs font-semibold text-cyan-300 truncate" title="${escapeHtml(sheet.displayName)}">${escapeHtml(sheet.displayName)}</h3>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 shrink-0">
+                  ${sourceRows.length} ${sourceRows.length === 1 ? 'row' : 'rows'}
+                </span>
+              </div>
+              ${entriesHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Master Orchestrator: Re-merge and Refresh All Views
+     */
+    function rebuildMergeAndRender(resetColSelection = false) {
+      delimiterWrapper.classList.toggle('opacity-40', els.cfgMultiMode.value !== 'combine');
+      els.cfgDelimiter.disabled = els.cfgMultiMode.value !== 'combine';
+
+      runMergeEngine(resetColSelection);
+      renderLoadedSheets();
+      renderColumnFilter();
+      renderKPIs();
+      renderConsolidatedTable();
+      renderInspector();
+    }
+
+    /**
+     * Export Consolidated Workbook (.xlsx)
+     */
+    function exportConsolidatedWorkbook() {
+      if (state.mergedRows.length === 0) return;
+
+      const keyHeader = els.cfgKeyLabel.value.trim() || 'Request No';
+      const activeCols = state.mergedHeaders.filter(h => state.selectedColumns.has(h));
+      const exportHeaders = [keyHeader, ...activeCols];
+
+      // Build Sheet 1 AoA (Array of Arrays)
+      const aoaData = [exportHeaders];
+
+      state.mergedRows.forEach(row => {
+        const line = [row._keyRaw];
+        activeCols.forEach(col => {
+          const val = row[col];
+          if (val === '' || val === null || val === undefined) {
+            line.push('');
+          } else if (typeof val === 'number') {
+            line.push(val);
+          } else {
+            // Preserve leading zeros on IDs/codes; convert clean numbers if purely numeric without leading zero
+            const strVal = String(val);
+            if (/^-?\d+(\.\d+)?$/.test(strVal) && !/^0\d+/.test(strVal) && strVal.length <= 15) {
+              line.push(Number(strVal));
+            } else {
+              line.push(strVal);
+            }
+          }
+        });
+        aoaData.push(line);
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsMain = XLSX.utils.aoa_to_sheet(aoaData);
+
+      // Auto-calculate clean column widths
+      const colWidths = exportHeaders.map((h, colIdx) => {
+        let maxLen = String(h).length;
+        const sampleLimit = Math.min(aoaData.length, 250);
+        for (let r = 1; r < sampleLimit; r++) {
+          const cellVal = String(aoaData[r][colIdx] ?? '');
+          // Handle multiline cells
+          const longestLine = cellVal.split('\n').reduce((m, part) => Math.max(m, part.length), 0);
+          if (longestLine > maxLen) maxLen = longestLine;
+        }
+        return { wch: Math.min(Math.max(maxLen + 4, 12), 55) };
+      });
+      wsMain['!cols'] = colWidths;
+
+      // Freeze header row & primary key column
+      wsMain['!freeze'] = { xSplit: 1, ySplit: 1 };
+
+      XLSX.utils.book_append_sheet(wb, wsMain, 'Consolidated Requests');
+
+      // Build Sheet 2: Merge Audit & Sources
+      const activeSheets = state.sheets.filter(s => s.enabled);
+      const auditRows = [
+        ['Consolidated Export Summary'],
+        ['Generated At', new Date().toLocaleString()],
+        ['Primary Key Header', keyHeader],
+        ['Unique Requests Exported', state.mergedRows.length],
+        ['Total Output Columns', exportHeaders.length],
+        ['Blank / Unmatched Rows Skipped', state.skippedBlankRows],
+        ['Multi-Value Rule', els.cfgMultiMode.options[els.cfgMultiMode.selectedIndex].text],
+        ['Sum Numeric Columns', els.cfgSumNumeric.checked ? 'Yes' : 'No'],
+        ['Column Naming Rule', els.cfgColNaming.options[els.cfgColNaming.selectedIndex].text],
+        [],
+        ['Source File Name', 'Worksheet Name', 'Join Key Column Used', 'Data Rows Read', 'Header Row #']
+      ];
+
+      activeSheets.forEach(s => {
+        auditRows.push([s.fileName, s.sheetName, s.joinKeyCol, s.rows.length, s.headerRowIndex]);
+      });
+
+      const wsAudit = XLSX.utils.aoa_to_sheet(auditRows);
+      wsAudit['!cols'] = [{ wch: 34 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 }];
+      XLSX.utils.book_append_sheet(wb, wsAudit, 'Merge Audit & Sources');
+
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const outFilename = `Consolidated_Requests_${dateStr}.xlsx`;
+      XLSX.writeFile(wb, outFilename);
+      showToast(`Downloaded ${outFilename} (${state.mergedRows.length} requests).`, 'success');
+    }
+
+    /**
+     * Load Built-in Sample Datasets (3 realistic spreadsheets with overlapping Request Nos)
+     */
+    function loadSampleDatasets() {
+      state.sheets = [];
+
+      const sample1 = {
+        id: 'sample_1',
+        fileName: 'IFS_Service_Requests_Export.xlsx',
+        sheetName: 'Request_Headers',
+        displayName: 'IFS_Service_Requests_Export › Request_Headers',
+        enabled: true,
+        headerRowIndex: 1,
+        headers: ['Request No', 'Customer Name', 'Site / Facility', 'Priority', 'Request Status', 'Reported Date'],
+        joinKeyCol: 'Request No',
+        rows: [
+          { 'Request No': 'REQ-10421', 'Customer Name': 'Apex Cold Storage', 'Site / Facility': 'Phoenix Plant #2', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-08' },
+          { 'Request No': 'REQ-10422', 'Customer Name': 'Desert Sun Logistics', 'Site / Facility': 'Tucson Hub', 'Priority': 'P2 - High', 'Request Status': 'Scheduled', 'Reported Date': '2026-12-09' },
+          { 'Request No': 'REQ-10423', 'Customer Name': 'Copper State Foods', 'Site / Facility': 'Mesa Processing', 'Priority': 'P3 - Normal', 'Request Status': 'Completed', 'Reported Date': '2026-12-09' },
+          { 'Request No': 'REQ-10424', 'Customer Name': 'Sonora Pharma', 'Site / Facility': 'Tempe Cleanroom B', 'Priority': 'P1 - Critical', 'Request Status': 'In Progress', 'Reported Date': '2026-12-10' },
+          { 'Request No': 'REQ-10425', 'Customer Name': 'Canyon Brewery Co.', 'Site / Facility': 'Flagstaff Cellar', 'Priority': 'P3 - Normal', 'Request Status': 'Open', 'Reported Date': '2026-12-11' }
+        ]
+      };
+
+      const sample2 = {
+        id: 'sample_2',
+        fileName: 'Field_Service_Tasks.xlsx',
+        sheetName: 'Work_Tasks',
+        displayName: 'Field_Service_Tasks › Work_Tasks',
+        enabled: true,
+        headerRowIndex: 1,
+        headers: ['Request No', 'Task ID', 'Technician', 'Task Description', 'Labor Hours', 'Request Status'],
+        joinKeyCol: 'Request No',
+        rows: [
+          { 'Request No': 'REQ-10421', 'Task ID': 'TSK-8801', 'Technician': 'M. Vance', 'Task Description': 'Compressor pressure diagnostics', 'Labor Hours': '2.5', 'Request Status': 'Done' },
+          { 'Request No': 'REQ-10421', 'Task ID': 'TSK-8802', 'Technician': 'J. Morales', 'Task Description': 'Replace suction solenoid valve', 'Labor Hours': '3.0', 'Request Status': 'Active' },
+          { 'Request No': 'REQ-10422', 'Task ID': 'TSK-8810', 'Technician': 'A. Chen', 'Task Description': 'Dock leveler hydraulic inspection', 'Labor Hours': '1.5', 'Request Status': 'Assigned' },
+          { 'Request No': 'REQ-10423', 'Task ID': 'TSK-8815', 'Technician': 'M. Vance', 'Task Description': 'Quarterly chiller preventive maint.', 'Labor Hours': '4.0', 'Request Status': 'Done' },
+          { 'Request No': 'REQ-10424', 'Task ID': 'TSK-8821', 'Technician': 'R. Patel', 'Task Description': 'HEPA airflow sensor calibration', 'Labor Hours': '2.0', 'Request Status': 'Active' },
+          { 'Request No': 'REQ-10424', 'Task ID': 'TSK-8822', 'Technician': 'R. Patel', 'Task Description': 'Replace differential pressure gauge', 'Labor Hours': '1.25', 'Request Status': 'Active' }
+        ]
+      };
+
+      const sample3 = {
+        id: 'sample_3',
+        fileName: 'Parts_and_Materials.csv',
+        sheetName: 'Parts_and_Materials',
+        displayName: 'Parts_and_Materials',
+        enabled: true,
+        headerRowIndex: 1,
+        headers: ['Req No', 'Part Number', 'Part Description', 'Qty Used', 'Material Cost'],
+        joinKeyCol: 'Req No',
+        rows: [
+          { 'Req No': 'REQ-10421', 'Part Number': 'VLV-4409', 'Part Description': '24V Solenoid Valve Assembly', 'Qty Used': '1', 'Material Cost': '285.00' },
+          { 'Req No': 'REQ-10421', 'Part Number': 'GSK-112', 'Part Description': 'Flange Gasket Kit', 'Qty Used': '2', 'Material Cost': '34.50' },
+          { 'Req No': 'REQ-10423', 'Part Number': 'FLT-908', 'Part Description': 'Oil Filter Cartridge', 'Qty Used': '1', 'Material Cost': '62.00' },
+          { 'Req No': 'REQ-10424', 'Part Number': 'SNS-301A', 'Part Description': 'Digital Diff. Pressure Sensor', 'Qty Used': '1', 'Material Cost': '410.00' },
+          { 'Req No': 'REQ-10426', 'Part Number': 'BLT-772', 'Part Description': 'V-Belt Drive Set (Unlinked Req)', 'Qty Used': '1', 'Material Cost': '48.00' }
+        ]
+      };
+
+      state.sheets.push(sample1, sample2, sample3);
+      state.currentPage = 1;
+      rebuildMergeAndRender(true);
+      showToast('Loaded 3 sample spreadsheets (Headers, Tasks, and Parts) joined by Request No.', 'success');
+    }
+
+    /**
+     * Event Listeners
+     */
+    // Drag and Drop
+    ['dragenter', 'dragover'].forEach(evt => {
+      els.dropZone.addEventListener(evt, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropZone.classList.add('border-cyan-400', 'bg-slate-850');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      els.dropZone.addEventListener(evt, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropZone.classList.remove('border-cyan-400', 'bg-slate-850');
+      });
+    });
+
+    els.dropZone.addEventListener('drop', e => {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+
+    els.dropZone.addEventListener('click', () => els.fileInput.click());
+    els.btnAddMore.addEventListener('click', () => els.fileInput.click());
+    els.fileInput.addEventListener('change', e => {
+      handleFiles(e.target.files);
+      els.fileInput.value = '';
+    });
+
+    // Loaded Sheets Delegated Events
+    els.loadedSheetsList.addEventListener('change', e => {
+      const target = e.target;
+      const action = target.getAttribute('data-action');
+      const id = target.getAttribute('data-id');
+      const sheet = state.sheets.find(s => s.id === id);
+      if (!sheet) return;
+
+      if (action === 'toggle-sheet') {
+        sheet.enabled = target.checked;
+        rebuildMergeAndRender(true);
+      } else if (action === 'change-key') {
+        sheet.joinKeyCol = target.value;
+        rebuildMergeAndRender(true);
+      }
+    });
+
+    els.loadedSheetsList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-action="remove-sheet"]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      state.sheets = state.sheets.filter(s => s.id !== id);
+      rebuildMergeAndRender(true);
+      showToast('Removed worksheet from merge.', 'info');
+    });
+
+    // Merge Config Changes
+    [els.cfgCaseNormalize, els.cfgMultiMode, els.cfgDelimiter, els.cfgSumNumeric, els.cfgColNaming].forEach(el => {
+      el.addEventListener('change', () => {
+        state.currentPage = 1;
+        rebuildMergeAndRender(true);
+      });
+    });
+
+    els.cfgKeyLabel.addEventListener('input', () => {
+      renderConsolidatedTable();
+    });
+
+    // Column Filter Panel
+    els.btnToggleColFilter.addEventListener('click', () => {
+      const isHidden = els.colFilterPanel.classList.toggle('hidden');
+      els.colFilterChevron.classList.toggle('rotate-180', !isHidden);
+    });
+
+    els.colFilterSearch.addEventListener('input', renderColumnFilter);
+
+    els.colFilterCheckboxes.addEventListener('change', e => {
+      const col = e.target.getAttribute('data-col-toggle');
+      if (!col) return;
+      if (e.target.checked) {
+        state.selectedColumns.add(col);
+      } else {
+        state.selectedColumns.delete(col);
+      }
+      renderColumnFilter();
+      renderKPIs();
+      renderConsolidatedTable();
+    });
+
+    els.btnColsAll.addEventListener('click', () => {
+      state.selectedColumns = new Set(state.mergedHeaders);
+      renderColumnFilter();
+      renderKPIs();
+      renderConsolidatedTable();
+    });
+
+    els.btnColsNone.addEventListener('click', () => {
+      state.selectedColumns.clear();
+      renderColumnFilter();
+      renderKPIs();
+      renderConsolidatedTable();
+    });
+
+    // Tabs Switching
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const isTable = tab === 'table';
+
+      els.viewTable.classList.toggle('hidden', !isTable);
+      els.viewInspector.classList.toggle('hidden', isTable);
+
+      els.tabBtnTable.className = isTable
+        ? 'px-3.5 py-1.5 rounded-md text-xs font-semibold bg-cyan-600 text-white shadow transition cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer';
+
+      els.tabBtnInspector.className = !isTable
+        ? 'px-3.5 py-1.5 rounded-md text-xs font-semibold bg-cyan-600 text-white shadow transition cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-slate-200 transition cursor-pointer';
+    }
+
+    els.tabBtnTable.addEventListener('click', () => switchTab('table'));
+    els.tabBtnInspector.addEventListener('click', () => switchTab('inspector'));
+
+    // Click Request No inside table to jump straight to Single Request Inspector
+    els.tableContainer.addEventListener('click', e => {
+      const btn = e.target.closest('[data-inspect-key]');
+      if (!btn) return;
+      state.inspectedKeyNorm = btn.getAttribute('data-inspect-key');
+      renderInspector();
+      switchTab('inspector');
+    });
+
+    // Search & Pagination
+    els.searchInput.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      state.currentPage = 1;
+      renderConsolidatedTable();
+      renderInspector();
+    });
+
+    els.btnPrevPage.addEventListener('click', () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        renderConsolidatedTable();
+      }
+    });
+
+    els.btnNextPage.addEventListener('click', () => {
+      state.currentPage++;
+      renderConsolidatedTable();
+    });
+
+    // Inspector Navigation
+    els.inspectorSelect.addEventListener('change', e => {
+      state.inspectedKeyNorm = e.target.value;
+      renderInspector();
+    });
+
+    els.btnInspectorPrev.addEventListener('click', () => {
+      const rows = getFilteredRows();
+      const idx = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
+      if (idx > 0) {
+        state.inspectedKeyNorm = rows[idx - 1]._keyNorm;
+        renderInspector();
+      }
+    });
+
+    els.btnInspectorNext.addEventListener('click', () => {
+      const rows = getFilteredRows();
+      const idx = rows.findIndex(r => r._keyNorm === state.inspectedKeyNorm);
+      if (idx >= 0 && idx < rows.length - 1) {
+        state.inspectedKeyNorm = rows[idx + 1]._keyNorm;
+        renderInspector();
+      }
+    });
+
+    // Sample Data, Clear All, and Export
+    els.btnLoadSample.addEventListener('click', loadSampleDatasets);
+
+    els.btnClearAll.addEventListener('click', () => {
+      state.sheets = [];
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      state.currentPage = 1;
+      state.inspectedKeyNorm = '';
+      rebuildMergeAndRender(true);
+      showToast('Cleared all loaded files.', 'info');
+    });
+
+    els.btnExportExcel.addEventListener('click', exportConsolidatedWorkbook);
+  </script>
+</body>
+</html>
