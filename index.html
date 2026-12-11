@@ -229,6 +229,31 @@
           </div>
         </div>
 
+        <!-- Subordinate Task / Conditional Column Extraction Rules -->
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-300">Subordinate Task / Custom Column Rules</h2>
+                <span id="customRulesBadge" class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">0 rules</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Match subordinate rows (e.g. by <code class="text-slate-300">Task No</code>, <code class="text-slate-300">Craft</code>, or <code class="text-slate-300">Description</code>) and pull a specific field into a custom-named column</p>
+            </div>
+            <button id="btnAddExtractionRule" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Add Extraction Rule</span>
+            </button>
+          </div>
+
+          <div id="extractionRulesList" class="flex flex-col gap-2">
+            <div class="p-3 rounded-lg bg-slate-950/60 border border-dashed border-slate-800 text-center text-[11px] text-slate-500">
+              No custom task extraction rules yet. Click <span class="text-cyan-300 font-medium">+ Add Extraction Rule</span> to pull specific subordinate task fields into named columns.
+            </div>
+          </div>
+        </div>
+
         <!-- KPI Stats Bar -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5">
@@ -447,6 +472,7 @@
     const state = {
       files: [],
       sheets: [],
+      extractionRules: [],
       mergedRows: [],
       problemRows: [],
       outputColumns: [],
@@ -459,26 +485,12 @@
       pageSize: 50
     };
 
-    // Header auto-detection patterns for Request No / CRN
-    const KEY_PATTERNS = [
-      /^crn\s*\/\s*req$/i,
-      /^req\s*\/\s*crn$/i,
-      /^crn$/i,
-      /^request\s*(no|num|number|id|#)?$/i,
-      /^req\s*(no|num|number|id|#)?$/i,
-      /^wo\s*(no|num|number|id|#)?$/i,
-      /^work\s*order\s*(no|num|number|id|#)?$/i
-    ];
-
-    // Numeric column auto-sum regex
-    const SUMMABLE_HEADER_PATTERN = /\b(hours?|hrs?|cost|amount|total|qty|quantity|price|duration|labor|material)\b/i;
-
-    // DOM Element References
+    // Cached DOM References
     const els = {
       dropZone: document.getElementById('dropZone'),
       fileInput: document.getElementById('fileInput'),
-      sheetCountBadge: document.getElementById('sheetCountBadge'),
       loadedSheetsList: document.getElementById('loadedSheetsList'),
+      sheetCountBadge: document.getElementById('sheetCountBadge'),
       cfgMultiMode: document.getElementById('cfgMultiMode'),
       cfgDelimiter: document.getElementById('cfgDelimiter'),
       cfgHeaderPrefix: document.getElementById('cfgHeaderPrefix'),
@@ -486,6 +498,9 @@
       cfgStrictFourDigit: document.getElementById('cfgStrictFourDigit'),
       cfgSumNumeric: document.getElementById('cfgSumNumeric'),
       cfgIncludeSourceMeta: document.getElementById('cfgIncludeSourceMeta'),
+      customRulesBadge: document.getElementById('customRulesBadge'),
+      btnAddExtractionRule: document.getElementById('btnAddExtractionRule'),
+      extractionRulesList: document.getElementById('extractionRulesList'),
       kpiUniqueRequests: document.getElementById('kpiUniqueRequests'),
       kpiMatchedRows: document.getElementById('kpiMatchedRows'),
       kpiSkippedRows: document.getElementById('kpiSkippedRows'),
@@ -503,13 +518,12 @@
       masterTableHead: document.getElementById('masterTableHead'),
       masterTableBody: document.getElementById('masterTableBody'),
       paginationInfo: document.getElementById('paginationInfo'),
-      pageIndicator: document.getElementById('pageIndicator'),
       btnPrevPage: document.getElementById('btnPrevPage'),
       btnNextPage: document.getElementById('btnNextPage'),
+      pageIndicator: document.getElementById('pageIndicator'),
       inspectorSelect: document.getElementById('inspectorSelect'),
       inspectorMeta: document.getElementById('inspectorMeta'),
       inspectorCards: document.getElementById('inspectorCards'),
-      problemRowsSection: document.getElementById('problemRowsSection'),
       problemRowsBadge: document.getElementById('problemRowsBadge'),
       cfgExportProblemRows: document.getElementById('cfgExportProblemRows'),
       problemSearchInput: document.getElementById('problemSearchInput'),
@@ -531,33 +545,46 @@
       btnGhPullLive: document.getElementById('btnGhPullLive')
     };
 
+    // Common header aliases for Request No / CRN detection
+    const KEY_PATTERNS = [
+      /^crn\s*\/\s*req$/i,
+      /^req\s*\/\s*crn$/i,
+      /^crn(\s*(no|num|number|id|#))?$/i,
+      /^request\s*(no|num|number|id|#)$/i,
+      /^req\s*(no|num|number|id|#)$/i,
+      /^request$/i,
+      /^req$/i
+    ];
+
+    const SUMMABLE_HEADER_PATTERN = /\b(hours?|hrs?|cost|amount|total|qty|quantity|price|spend|duration|minutes?)\b/i;
+
     /**
-     * HTML Escaping Utility
+     * Escape HTML entities to prevent XSS when rendering cell values
      */
-    function escapeHtml(val) {
-      return String(val ?? '')
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replace(/'/g, '&#039;');
     }
 
     /**
-     * Non-blocking Toast Notifications
+     * Display non-blocking toast notification
      */
     function showToast(message, type = 'info') {
       const colors = {
-        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
-        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
-        warning: 'bg-amber-950/95 border-amber-500/40 text-amber-200',
-        info: 'bg-slate-900/95 border-slate-700 text-slate-200'
+        info: 'bg-slate-800 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/90 border-emerald-700/70 text-emerald-200',
+        warning: 'bg-amber-950/90 border-amber-700/70 text-amber-200',
+        error: 'bg-rose-950/90 border-rose-700/70 text-rose-200'
       };
       const toast = document.createElement('div');
       toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.info}`;
       toast.textContent = message;
       els.toastContainer.appendChild(toast);
-
       setTimeout(() => {
         toast.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => toast.remove(), 300);
@@ -565,187 +592,255 @@
     }
 
     /**
-     * Auto-detect the most likely Request No / CRN column in a worksheet
+     * Detect the most likely Request No / CRN column header
      */
     function detectKeyColumn(headers) {
       for (const pattern of KEY_PATTERNS) {
         const match = headers.find(h => pattern.test(h.trim()));
         if (match) return match;
       }
-      const fuzzy = headers.find(h => /crn|req/i.test(h));
-      return fuzzy || headers[0];
+      const fuzzy = headers.find(h => /(crn|request|req)/i.test(h));
+      return fuzzy || headers[0] || '';
     }
 
     /**
-     * Parse a SheetJS worksheet into normalized headers and row objects,
-     * skipping any title banner rows above the actual header row.
+     * Parse raw SheetJS worksheet into structured headers & row objects
      */
     function parseWorksheetToStructuredData(ws) {
-      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false });
       if (!aoa || aoa.length === 0) return { headers: [], rows: [] };
 
-      // Find the header row (first row with >= 2 non-empty cells or a known key header)
       let headerRowIdx = 0;
-      for (let i = 0; i < Math.min(aoa.length, 15); i++) {
-        const rowVals = aoa[i].map(c => String(c ?? '').trim());
-        const nonEmpty = rowVals.filter(Boolean);
-        if (nonEmpty.length >= 2 || rowVals.some(v => KEY_PATTERNS.some(p => p.test(v)))) {
-          headerRowIdx = i;
-          break;
+      let bestScore = -1;
+      const scanLimit = Math.min(aoa.length, 10);
+
+      for (let r = 0; r < scanLimit; r++) {
+        const row = aoa[r];
+        const nonEmpty = row.filter(c => String(c ?? '').trim() !== '');
+        if (nonEmpty.length < 2) continue;
+
+        let score = nonEmpty.length;
+        for (const cell of nonEmpty) {
+          const text = String(cell).trim();
+          if (KEY_PATTERNS.some(p => p.test(text))) {
+            score += 20;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          headerRowIdx = r;
         }
       }
 
-      const rawHeaders = aoa[headerRowIdx] || [];
-      const headers = [];
+      const rawHeaders = aoa[headerRowIdx];
       const seenHeaders = new Map();
+      const headers = [];
+      const colIndexes = [];
 
-      rawHeaders.forEach((cell, colIdx) => {
-        let name = String(cell ?? '').trim();
-        if (!name) name = `Column_${colIdx + 1}`;
-        if (seenHeaders.has(name)) {
-          const count = seenHeaders.get(name) + 1;
-          seenHeaders.set(name, count);
-          name = `${name}_${count}`;
+      rawHeaders.forEach((cell, idx) => {
+        let h = String(cell ?? '').trim();
+        if (!h) return;
+        if (seenHeaders.has(h)) {
+          const count = seenHeaders.get(h) + 1;
+          seenHeaders.set(h, count);
+          h = `${h}_${count}`;
         } else {
-          seenHeaders.set(name, 1);
+          seenHeaders.set(h, 1);
         }
-        headers.push(name);
+        headers.push(h);
+        colIndexes.push(idx);
       });
 
       const rows = [];
       for (let r = headerRowIdx + 1; r < aoa.length; r++) {
         const rawRow = aoa[r];
-        if (!rawRow || rawRow.every(c => String(c ?? '').trim() === '')) continue;
+        const obj = { __rowNum: r + 1 };
+        let hasAnyValue = false;
 
-        const rowObj = { __rowNum: r + 1 };
-        headers.forEach((h, cIdx) => {
-          rowObj[h] = rawRow[cIdx] !== undefined ? rawRow[cIdx] : '';
+        colIndexes.forEach((colIdx, hIdx) => {
+          const val = rawRow[colIdx] !== undefined ? rawRow[colIdx] : '';
+          if (String(val).trim() !== '') hasAnyValue = true;
+          obj[headers[hIdx]] = val;
         });
-        rows.push(rowObj);
+
+        if (hasAnyValue) {
+          rows.push(obj);
+        }
       }
 
       return { headers, rows };
     }
 
     /**
-     * Extract and normalize one or more Request No / CRN keys from a cell
-     * Returns { ok, keys: [{ norm, display }], reason }
-     */
-    function extractAndNormalizeKeys(rawVal) {
-      if (rawVal === null || rawVal === undefined) {
-        return { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
-      }
-      const str = String(rawVal).trim();
-      if (!str) {
-        return { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
-      }
-
-      const strictFourDigit = els.cfgStrictFourDigit.checked;
-      const normMode = els.cfgCaseNormalize.value;
-
-      if (strictFourDigit) {
-        // Check if any standalone numeric token exceeds 4 digits
-        const allNumTokens = str.match(/\d+/g) || [];
-        if (allNumTokens.length === 0) {
-          return { ok: false, keys: [], reason: 'No 1–4 digit numeric ID found' };
-        }
-
-        const validTokens = allNumTokens.filter(t => t.length >= 1 && t.length <= 4);
-        if (validTokens.length === 0) {
-          return { ok: false, keys: [], reason: 'Numeric ID exceeds 4 digits' };
-        }
-
-        // Deduplicate multiple IDs found within the same cell while preserving order
-        const seenNorms = new Set();
-        const extractedKeys = [];
-        for (const digits of validTokens) {
-          const norm = normMode === 'strip_leading_zeros' ? String(parseInt(digits, 10)) : digits;
-          if (!seenNorms.has(norm)) {
-            seenNorms.add(norm);
-            extractedKeys.push({ norm, display: digits });
-          }
-        }
-
-        return { ok: true, keys: extractedKeys };
-      }
-
-      // Non-strict mode: split on common multi-value delimiters (, ; | & / or newlines)
-      const parts = str
-        .split(/[,;|&\n/]+/)
-        .map(p => p.trim())
-        .filter(Boolean);
-
-      const seenNorms = new Set();
-      const extractedKeys = [];
-      for (const part of parts) {
-        let norm = part;
-        if (normMode === 'strip_leading_zeros' && /^\d+$/.test(part)) {
-          norm = String(parseInt(part, 10));
-        } else if (normMode === 'trim_upper') {
-          norm = part.toUpperCase();
-        }
-        if (!seenNorms.has(norm)) {
-          seenNorms.add(norm);
-          extractedKeys.push({ norm, display: part });
-        }
-      }
-
-      return extractedKeys.length > 0
-        ? { ok: true, keys: extractedKeys }
-        : { ok: false, keys: [], reason: 'Blank / Missing Join Key' };
-    }
-
-    /**
-     * Ingest uploaded files via SheetJS
+     * Handle uploaded files and parse every worksheet
      */
     async function handleFiles(fileList) {
       if (!fileList || fileList.length === 0) return;
 
       let addedSheetsCount = 0;
+
       for (const file of fileList) {
         try {
-          const arrayBuffer = await file.arrayBuffer();
-          const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
-          const fileId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
 
-          state.files.push({
-            id: fileId,
-            name: file.name,
-            size: file.size,
-            sheetNames: workbook.SheetNames
-          });
-
-          for (const sheetName of workbook.SheetNames) {
+          workbook.SheetNames.forEach(sheetName => {
             const ws = workbook.Sheets[sheetName];
             const { headers, rows } = parseWorksheetToStructuredData(ws);
-            if (headers.length === 0 || rows.length === 0) continue;
+            if (headers.length === 0 || rows.length === 0) return;
 
-            const keyCol = detectKeyColumn(headers);
+            const sheetId = `${file.name}::${sheetName}::${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
             state.sheets.push({
-              id: `sheet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              fileId,
+              id: sheetId,
               fileName: file.name,
               sheetName,
               headers,
               rows,
-              keyCol,
+              keyCol: detectKeyColumn(headers),
               enabled: true
             });
             addedSheetsCount++;
-          }
+          });
         } catch (err) {
-          console.error('Error reading file:', file.name, err);
-          showToast(`Failed to parse "${file.name}". Ensure it is a valid Excel or CSV file.`, 'error');
+          console.error('Error parsing file:', file.name, err);
+          showToast(`Failed to read "${file.name}": ${err.message}`, 'error');
         }
       }
 
       if (addedSheetsCount > 0) {
         showToast(`Loaded ${addedSheetsCount} worksheet(s) from ${fileList.length} file(s).`, 'success');
         renderLoadedSheets();
+        renderExtractionRules();
         runMergeEngine();
       } else {
         showToast('No non-empty data tables were found in the selected file(s).', 'warning');
       }
+    }
+
+    /**
+     * Collect all available columns across active worksheets for rule dropdowns
+     */
+    function getAllAvailableSourceHeaders() {
+      const seen = new Set();
+      const list = [];
+      for (const sheet of state.sheets) {
+        for (const h of sheet.headers) {
+          if (!seen.has(h)) {
+            seen.add(h);
+            list.push(h);
+          }
+        }
+      }
+      return list;
+    }
+
+    /**
+     * Render Subordinate Task / Conditional Column Extraction Rules
+     */
+    function renderExtractionRules() {
+      els.customRulesBadge.textContent = `${state.extractionRules.length} rule${state.extractionRules.length === 1 ? '' : 's'}`;
+
+      if (state.extractionRules.length === 0) {
+        els.extractionRulesList.innerHTML = `
+          <div class="p-3 rounded-lg bg-slate-950/60 border border-dashed border-slate-800 text-center text-[11px] text-slate-500">
+            No custom task extraction rules yet. Click <span class="text-cyan-300 font-medium">+ Add Extraction Rule</span> to pull specific subordinate task fields into named columns.
+          </div>`;
+        return;
+      }
+
+      const headers = getAllAvailableSourceHeaders();
+      const sheetOptions = [
+        `<option value="__ALL__">Any Loaded Sheet</option>`,
+        ...state.sheets.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fileName)} (${escapeHtml(s.sheetName)})</option>`)
+      ];
+
+      els.extractionRulesList.innerHTML = state.extractionRules.map((rule, idx) => {
+        const headerList = headers.length > 0 ? headers : ['Task No', 'Task ID', 'Task Description', 'Technician', 'Craft', 'Status', 'Hours'];
+        const matchColOptions = headerList.map(h =>
+          `<option value="${escapeHtml(h)}" ${h === rule.matchCol ? 'selected' : ''}>${escapeHtml(h)}</option>`
+        ).join('');
+        const extractColOptions = headerList.map(h =>
+          `<option value="${escapeHtml(h)}" ${h === rule.extractCol ? 'selected' : ''}>${escapeHtml(h)}</option>`
+        ).join('');
+        const selectedSheetOptions = sheetOptions.map(opt =>
+          opt.replace(`value="${escapeHtml(rule.sheetId)}"`, `value="${escapeHtml(rule.sheetId)}" selected`)
+        ).join('');
+
+        return `
+          <div class="p-2.5 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <input type="checkbox" data-rule-action="toggle" data-rule-id="${rule.id}" ${rule.enabled ? 'checked' : ''} class="w-3.5 h-3.5 rounded bg-slate-900 border-slate-700 text-cyan-500 cursor-pointer" />
+                <span class="text-[11px] font-mono text-cyan-400">Rule #${idx + 1}</span>
+                <select data-rule-action="sheet" data-rule-id="${rule.id}" class="max-w-[200px] rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-cyan-500">
+                  ${selectedSheetOptions}
+                </select>
+              </div>
+              <button type="button" data-rule-action="remove" data-rule-id="${rule.id}" class="text-slate-500 hover:text-rose-400 p-1 transition" title="Delete rule">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-[11px]">
+              <div class="sm:col-span-3 flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-500">When Column</span>
+                <select data-rule-action="matchCol" data-rule-id="${rule.id}" class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-slate-200 font-mono focus:outline-none focus:border-cyan-500">
+                  ${matchColOptions}
+                </select>
+              </div>
+
+              <div class="sm:col-span-2 flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-500">Condition</span>
+                <select data-rule-action="operator" data-rule-id="${rule.id}" class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="contains" ${rule.operator === 'contains' ? 'selected' : ''}>Contains</option>
+                  <option value="equals" ${rule.operator === 'equals' ? 'selected' : ''}>Equals</option>
+                  <option value="starts_with" ${rule.operator === 'starts_with' ? 'selected' : ''}>Starts with</option>
+                  <option value="not_empty" ${rule.operator === 'not_empty' ? 'selected' : ''}>Is not empty</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2 flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-500">Match Value</span>
+                <input type="text" data-rule-action="matchVal" data-rule-id="${rule.id}" value="${escapeHtml(rule.matchVal)}" placeholder="e.g. T-902 or Align" ${rule.operator === 'not_empty' ? 'disabled' : ''} class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-slate-200 placeholder-slate-600 disabled:opacity-40 focus:outline-none focus:border-cyan-500" />
+              </div>
+
+              <div class="sm:col-span-2 flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-500">Extract Field</span>
+                <select data-rule-action="extractCol" data-rule-id="${rule.id}" class="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-indigo-300 font-mono focus:outline-none focus:border-cyan-500">
+                  ${extractColOptions}
+                </select>
+              </div>
+
+              <div class="sm:col-span-3 flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-500">Output Column Name</span>
+                <input type="text" data-rule-action="outputColName" data-rule-id="${rule.id}" value="${escapeHtml(rule.outputColName)}" placeholder="e.g. Alignment Tech" class="rounded bg-slate-900 border border-cyan-700/60 px-2 py-1 text-cyan-200 font-medium placeholder-slate-600 focus:outline-none focus:border-cyan-400" />
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    /**
+     * Evaluate whether a subordinate row matches an extraction rule
+     */
+    function doesRowMatchRule(rowObj, rule) {
+      if (!(rule.matchCol in rowObj)) return false;
+      const cellStr = formatRawCellValue(rowObj[rule.matchCol]);
+      const targetStr = String(rule.matchVal ?? '').trim();
+
+      if (rule.operator === 'not_empty') {
+        return cellStr !== '';
+      }
+      if (!targetStr) return false;
+
+      const cellLower = cellStr.toLowerCase();
+      const targetLower = targetStr.toLowerCase();
+
+      if (rule.operator === 'equals') return cellLower === targetLower;
+      if (rule.operator === 'starts_with') return cellLower.startsWith(targetLower);
+      return cellLower.includes(targetLower);
     }
 
     /**
@@ -768,134 +863,221 @@
         ).join('');
 
         return `
-          <div class="p-2.5 rounded-lg bg-slate-950/90 border ${sheet.enabled ? 'border-slate-800' : 'border-slate-800/40 opacity-60'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div class="flex items-start gap-2.5 min-w-0">
-              <input type="checkbox" data-action="toggle-sheet" data-id="${sheet.id}" ${sheet.enabled ? 'checked' : ''} class="mt-0.5 w-4 h-4 rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 cursor-pointer" />
-              <div class="min-w-0">
-                <div class="text-xs font-medium text-slate-200 truncate" title="${escapeHtml(sheet.fileName)}">
-                  ${escapeHtml(sheet.fileName)}
+          <div class="p-2.5 rounded-lg bg-slate-950/90 border ${sheet.enabled ? 'border-slate-800' : 'border-slate-800/40 opacity-60'} flex flex-col gap-2 transition">
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2 min-w-0 cursor-pointer">
+                <input type="checkbox" data-action="toggle-sheet" data-id="${sheet.id}" ${sheet.enabled ? 'checked' : ''} class="w-3.5 h-3.5 rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-slate-200 truncate" title="${escapeHtml(sheet.fileName)}">${escapeHtml(sheet.fileName)}</div>
+                  <div class="text-[11px] text-slate-400 truncate">Tab: <span class="text-cyan-400">${escapeHtml(sheet.sheetName)}</span> &bull; ${sheet.rows.length} rows</div>
                 </div>
-                <div class="flex items-center gap-2 text-[11px] text-slate-400">
-                  <span class="font-mono text-cyan-400 truncate">${escapeHtml(sheet.sheetName)}</span>
-                  <span>&bull;</span>
-                  <span>${sheet.rows.length.toLocaleString()} rows</span>
-                </div>
-              </div>
-            </div>
+              </label>
 
-            <div class="flex items-center gap-1.5 shrink-0">
-              <label class="text-[11px] text-slate-500">Key:</label>
-              <select data-action="change-key" data-id="${sheet.id}" class="max-w-[140px] rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] font-mono text-indigo-300 focus:outline-none focus:border-indigo-500">
-                ${optionsHtml}
-              </select>
-              <button type="button" data-action="remove-sheet" data-id="${sheet.id}" title="Remove worksheet" class="p-1 text-slate-500 hover:text-rose-400 transition">
+              <button type="button" data-action="remove-sheet" data-id="${sheet.id}" class="text-slate-500 hover:text-rose-400 p-1 rounded transition shrink-0" title="Remove worksheet">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pl-5">
+              <span class="text-[11px] text-slate-400 shrink-0">Join Key:</span>
+              <select data-action="change-key" data-id="${sheet.id}" class="w-48 rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] font-mono text-indigo-300 focus:outline-none focus:border-indigo-500">
+                ${optionsHtml}
+              </select>
             </div>
           </div>`;
       }).join('');
     }
 
     /**
-     * Format Cell Values (handles Excel Date objects cleanly)
+     * Format raw cell values (handles Excel Date objects, booleans, numbers cleanly)
      */
     function formatRawCellValue(val) {
       if (val === null || val === undefined) return '';
       if (val instanceof Date && !isNaN(val.getTime())) {
-        return val.toISOString().split('T')[0];
+        const yyyy = val.getFullYear();
+        const mm = String(val.getMonth() + 1).padStart(2, '0');
+        const dd = String(val.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
       }
       return String(val).trim();
     }
 
     /**
-     * Core Join & Consolidation Engine
+     * Extract and normalize one or multiple 1-4 digit Request No / CRN keys from a cell
+     */
+    function extractAndNormalizeKeys(rawVal, mode, strictFourDigit) {
+      const base = formatRawCellValue(rawVal);
+      if (!base) {
+        return { valid: false, keys: [], reason: 'Blank Request No / CRN cell' };
+      }
+
+      const normalizeSingleToken = token => {
+        if (mode === 'strip_leading_zeros') {
+          const stripped = token.replace(/^0+/, '');
+          return stripped === '' ? '0' : stripped;
+        }
+        if (mode === 'trim_upper') {
+          return token.toUpperCase();
+        }
+        return token;
+      };
+
+      if (strictFourDigit) {
+        const digitTokens = base.match(/\d+/g);
+        if (!digitTokens || digitTokens.length === 0) {
+          return {
+            valid: false,
+            keys: [],
+            reason: `No 1–4 digit numeric ID found in "${base}"`
+          };
+        }
+
+        const validTokens = digitTokens.filter(t => t.length >= 1 && t.length <= 4);
+        const invalidTokens = digitTokens.filter(t => t.length > 4);
+
+        if (validTokens.length === 0) {
+          return {
+            valid: false,
+            keys: [],
+            reason: `Numeric ID "${invalidTokens.join(', ')}" exceeds 4 digits (must be 1–4 digits)`
+          };
+        }
+
+        const seen = new Set();
+        const extracted = [];
+        for (const token of validTokens) {
+          const norm = normalizeSingleToken(token);
+          if (!seen.has(norm)) {
+            seen.add(norm);
+            extracted.push({ norm, display: norm });
+          }
+        }
+        return { valid: true, keys: extracted, reason: '' };
+      }
+
+      const rawParts = base.split(/[,;/&\n]+/).map(p => p.trim()).filter(Boolean);
+      const partsToProcess = rawParts.length > 0 ? rawParts : [base];
+      const seen = new Set();
+      const extracted = [];
+
+      for (const part of partsToProcess) {
+        const norm = normalizeSingleToken(part);
+        if (!seen.has(norm)) {
+          seen.add(norm);
+          extracted.push({ norm, display: part });
+        }
+      }
+
+      return { valid: true, keys: extracted, reason: '' };
+    }
+
+    /**
+     * Build a compact text preview of non-empty fields in a problem row
+     */
+    function summarizeProblemRowData(row, keyCol) {
+      const pairs = [];
+      for (const [k, v] of Object.entries(row)) {
+        if (k === '__rowNum' || k === keyCol) continue;
+        const formatted = formatRawCellValue(v);
+        if (formatted !== '') {
+          pairs.push(`${k}: ${formatted}`);
+        }
+      }
+      return pairs.length > 0 ? pairs.join(' | ') : '(No other non-empty columns)';
+    }
+
+    /**
+     * Core Merge & Consolidation Engine
      */
     function runMergeEngine() {
       const activeSheets = state.sheets.filter(s => s.enabled);
+      const multiMode = els.cfgMultiMode.value;
+      const delimiter = els.cfgDelimiter.value === '\\n' ? '\n' : els.cfgDelimiter.value;
+      const headerPrefixMode = els.cfgHeaderPrefix.value;
+      const normMode = els.cfgCaseNormalize.value;
+      const strictFourDigit = els.cfgStrictFourDigit.checked;
+      const sumNumeric = els.cfgSumNumeric.checked;
+      const includeSourceMeta = els.cfgIncludeSourceMeta.checked;
 
       if (activeSheets.length === 0) {
         state.mergedRows = [];
         state.problemRows = [];
         state.outputColumns = [];
+        state.selectedCols.clear();
         state.skippedRowsCount = 0;
-        updateKpis(0, 0, 0, 0);
-        renderColumnFilter();
-        renderTable();
-        renderInspectorOptions();
-        renderProblemRows();
+        els.kpiUniqueRequests.textContent = '0';
+        els.kpiMatchedRows.textContent = '0';
+        els.kpiSkippedRows.textContent = '0';
+        els.kpiOutputCols.textContent = '0';
         els.btnExportExcel.disabled = true;
+        renderColumnPicker();
+        renderMasterTable();
+        renderSingleInspector();
+        renderProblemRows();
         return;
       }
 
-      const headerPrefixMode = els.cfgHeaderPrefix.value;
-      const multiMode = els.cfgMultiMode.value;
-      const delimiter = els.cfgDelimiter.value === '\\n' ? '\n' : els.cfgDelimiter.value;
-      const sumNumeric = els.cfgSumNumeric.checked;
-      const includeSourceMeta = els.cfgIncludeSourceMeta.checked;
-
-      // 1. Detect column name collisions across active sheets
-      const colFrequency = new Map();
+      // 1. Determine column header naming across sheets to prevent collisions
+      const headerUsageCounts = new Map();
       for (const sheet of activeSheets) {
         for (const h of sheet.headers) {
           if (h === sheet.keyCol) continue;
-          colFrequency.set(h, (colFrequency.get(h) || 0) + 1);
+          const lower = h.toLowerCase();
+          headerUsageCounts.set(lower, (headerUsageCounts.get(lower) || 0) + 1);
         }
       }
 
-      // Build canonical column name per (sheet.id, header)
-      const sheetColMap = new Map(); // `${sheet.id}::${header}` -> baseOutputColName
+      const sheetColMap = new Map();
       for (const sheet of activeSheets) {
         const shortFile = sheet.fileName.replace(/\.[^.]+$/, '');
+        const tag = activeSheets.filter(s => s.fileName === sheet.fileName).length > 1
+          ? `${shortFile} - ${sheet.sheetName}`
+          : shortFile;
+
         for (const h of sheet.headers) {
           if (h === sheet.keyCol) continue;
-          let targetCol = h;
+          let targetName = h;
           if (headerPrefixMode === 'always') {
-            targetCol = `[${shortFile} - ${sheet.sheetName}] ${h}`;
+            targetName = `[${tag}] ${h}`;
           } else if (headerPrefixMode === 'smart') {
-            if ((colFrequency.get(h) || 0) > 1) {
-              targetCol = `[${sheet.sheetName}] ${h}`;
+            if ((headerUsageCounts.get(h.toLowerCase()) || 0) > 1) {
+              targetName = `[${tag}] ${h}`;
             }
           }
-          sheetColMap.set(`${sheet.id}::${h}`, targetCol);
+          sheetColMap.set(`${sheet.id}::${h}`, targetName);
         }
       }
 
-      // 2. Group records by normalized Request No & capture problem rows
+      // 2. Group all rows by normalized Request No / CRN (splitting multi-ID cells into separate requests)
       const requestMap = new Map();
       const problemRows = [];
-      let matchedRowsCount = 0;
+      let totalMatchedRows = 0;
 
       for (const sheet of activeSheets) {
-        for (let idx = 0; idx < sheet.rows.length; idx++) {
-          const row = sheet.rows[idx];
+        for (let rIdx = 0; rIdx < sheet.rows.length; rIdx++) {
+          const row = sheet.rows[rIdx];
           const rawKey = row[sheet.keyCol];
-          const parsedResult = extractAndNormalizeKeys(rawKey);
+          const keyResult = extractAndNormalizeKeys(rawKey, normMode, strictFourDigit);
 
-          if (!parsedResult.ok || parsedResult.keys.length === 0) {
-            const otherFields = sheet.headers
-              .filter(h => h !== sheet.keyCol && String(row[h] ?? '').trim() !== '')
-              .map(h => `${h}: ${formatRawCellValue(row[h])}`)
-              .join(' | ');
-
+          if (!keyResult.valid || keyResult.keys.length === 0) {
             problemRows.push({
               fileName: sheet.fileName,
               sheetName: sheet.sheetName,
-              sheetRowNum: row.__rowNum || (idx + 2),
+              rowNum: row.__rowNum || (rIdx + 2),
               keyCol: sheet.keyCol,
-              rawKey: rawKey !== null && rawKey !== undefined && String(rawKey).trim() !== '' ? String(rawKey).trim() : '(blank)',
-              reason: parsedResult.reason,
-              details: otherFields || '(no other populated fields)',
+              rawKey: formatRawCellValue(rawKey) || '(Blank)',
+              reason: keyResult.reason || 'Invalid or missing Request No / CRN',
+              summary: summarizeProblemRowData(row, sheet.keyCol),
               rawRow: row
             });
             continue;
           }
 
-          matchedRowsCount++;
+          totalMatchedRows++;
 
-          // Fan out into separate Request No entries if multiple IDs were found in this row
-          for (const keyObj of parsedResult.keys) {
+          for (const keyObj of keyResult.keys) {
             if (!requestMap.has(keyObj.norm)) {
               requestMap.set(keyObj.norm, {
                 _keyNorm: keyObj.norm,
@@ -910,7 +1092,7 @@
             if (!entry._sources.has(sourceLabel)) {
               entry._sources.set(sourceLabel, []);
             }
-            entry._sources.get(sourceLabel).push(row);
+            entry._sources.get(sourceLabel).push({ sheetId: sheet.id, row });
 
             for (const h of sheet.headers) {
               if (h === sheet.keyCol) continue;
@@ -943,20 +1125,39 @@
 
       const maxOccurrences = new Map();
       if (multiMode === 'expand') {
-        for (const baseCol of orderedBaseCols) maxOccurrences.set(baseCol, 1);
-        for (const entry of requestMap.values()) {
-          for (const [baseCol, vals] of entry._cols.entries()) {
-            if (vals.length > (maxOccurrences.get(baseCol) || 1)) {
-              maxOccurrences.set(baseCol, vals.length);
-            }
+        for (const baseCol of orderedBaseCols) {
+          let maxLen = 1;
+          for (const entry of requestMap.values()) {
+            const vals = entry._cols.get(baseCol) || [];
+            if (vals.length > maxLen) maxLen = vals.length;
           }
+          maxOccurrences.set(baseCol, maxLen);
         }
       }
 
       // 4. Construct final column list
+      const activeRules = state.extractionRules.filter(
+        r => r.enabled && String(r.outputColName ?? '').trim() !== '' && r.extractCol
+      );
+      const customRuleColNames = [];
+      const seenCustomCols = new Set();
+      for (const r of activeRules) {
+        const cleanName = String(r.outputColName).trim();
+        if (!seenCustomCols.has(cleanName)) {
+          seenCustomCols.add(cleanName);
+          customRuleColNames.push(cleanName);
+        }
+      }
+
       const outputColumns = ['Request No'];
       if (includeSourceMeta) {
         outputColumns.push('Matched_Sources', 'Total_Rows');
+      }
+
+      for (const customCol of customRuleColNames) {
+        if (!outputColumns.includes(customCol)) {
+          outputColumns.push(customCol);
+        }
       }
 
       for (const baseCol of orderedBaseCols) {
@@ -989,109 +1190,131 @@
           out['Total_Rows'] = totalRowCount;
         }
 
+        // Evaluate Subordinate Task / Custom Extraction Rules for this Request No
+        if (activeRules.length > 0) {
+          const customBuckets = new Map();
+          for (const customCol of customRuleColNames) customBuckets.set(customCol, []);
+
+          for (const rule of activeRules) {
+            const targetColName = String(rule.outputColName).trim();
+            for (const rList of entry._sources.values()) {
+              for (const item of rList) {
+                if (rule.sheetId !== '__ALL__' && item.sheetId !== rule.sheetId) continue;
+                if (doesRowMatchRule(item.row, rule)) {
+                  const extracted = formatRawCellValue(item.row[rule.extractCol]);
+                  if (extracted !== '') {
+                    customBuckets.get(targetColName).push(extracted);
+                  }
+                }
+              }
+            }
+          }
+
+          for (const [customCol, extractedVals] of customBuckets.entries()) {
+            if (extractedVals.length === 0) {
+              out[customCol] = '';
+            } else if (sumNumeric && SUMMABLE_HEADER_PATTERN.test(customCol) && extractedVals.every(v => !isNaN(Number(v)))) {
+              const total = extractedVals.reduce((acc, v) => acc + Number(v), 0);
+              out[customCol] = Number.isInteger(total) ? String(total) : total.toFixed(2);
+            } else {
+              out[customCol] = Array.from(new Set(extractedVals)).join(delimiter);
+            }
+          }
+        }
+
         for (const baseCol of orderedBaseCols) {
           const vals = entry._cols.get(baseCol) || [];
+          const maxLen = maxOccurrences.get(baseCol) || 1;
 
-          if (multiMode === 'expand' && (maxOccurrences.get(baseCol) || 1) > 1) {
-            const maxCount = maxOccurrences.get(baseCol);
-            for (let i = 0; i < maxCount; i++) {
+          if (multiMode === 'expand' && maxLen > 1) {
+            for (let i = 0; i < maxLen; i++) {
               out[`${baseCol}_${i + 1}`] = vals[i] !== undefined ? vals[i] : '';
             }
-          } else if (vals.length === 0) {
+            continue;
+          }
+
+          if (vals.length === 0) {
             out[baseCol] = '';
-          } else if (vals.length === 1) {
+            continue;
+          }
+
+          if (sumNumeric && SUMMABLE_HEADER_PATTERN.test(baseCol) && vals.every(v => !isNaN(Number(v)))) {
+            const total = vals.reduce((acc, v) => acc + Number(v), 0);
+            out[baseCol] = Number.isInteger(total) ? String(total) : total.toFixed(2);
+            continue;
+          }
+
+          if (multiMode === 'first') {
             out[baseCol] = vals[0];
+          } else if (multiMode === 'last') {
+            out[baseCol] = vals[vals.length - 1];
           } else {
-            // Multiple values exist for this Request No + Column
-            if (sumNumeric && SUMMABLE_HEADER_PATTERN.test(baseCol) && vals.every(v => !isNaN(Number(v)))) {
-              const total = vals.reduce((acc, v) => acc + Number(v), 0);
-              out[baseCol] = Number.isInteger(total) ? String(total) : total.toFixed(2);
-            } else if (multiMode === 'first') {
-              out[baseCol] = vals[0];
-            } else if (multiMode === 'last') {
-              out[baseCol] = vals[vals.length - 1];
-            } else {
-              // Combine unique values preserving order
-              const uniqueVals = Array.from(new Set(vals));
-              out[baseCol] = uniqueVals.join(delimiter);
-            }
+            const uniqueVals = Array.from(new Set(vals));
+            out[baseCol] = uniqueVals.join(delimiter);
           }
         }
 
         return out;
       });
 
-      // Preserve previously selected columns or select all new ones
       const prevSelected = state.selectedCols;
       const nextSelected = new Set();
-      for (const col of outputColumns) {
-        if (prevSelected.size === 0 || prevSelected.has(col)) {
-          nextSelected.add(col);
+      if (prevSelected.size === 0) {
+        outputColumns.forEach(c => nextSelected.add(c));
+      } else {
+        outputColumns.forEach(c => {
+          if (c === 'Request No' || prevSelected.has(c)) {
+            nextSelected.add(c);
+          }
+        });
+        if (nextSelected.size <= 1) {
+          outputColumns.forEach(c => nextSelected.add(c));
         }
       }
-      nextSelected.add('Request No');
-      state.selectedCols = nextSelected;
 
       state.mergedRows = mergedRows;
       state.problemRows = problemRows;
       state.outputColumns = outputColumns;
+      state.selectedCols = nextSelected;
       state.skippedRowsCount = problemRows.length;
       state.currentPage = 1;
 
-      const visibleColsCount = outputColumns.filter(c => state.selectedCols.has(c)).length;
-      updateKpis(mergedRows.length, matchedRowsCount, problemRows.length, visibleColsCount);
-      renderColumnFilter();
-      renderTable();
-      renderInspectorOptions();
-      renderProblemRows();
+      els.kpiUniqueRequests.textContent = mergedRows.length.toLocaleString();
+      els.kpiMatchedRows.textContent = totalMatchedRows.toLocaleString();
+      els.kpiSkippedRows.textContent = problemRows.length.toLocaleString();
+      els.kpiOutputCols.textContent = nextSelected.size.toLocaleString();
       els.btnExportExcel.disabled = mergedRows.length === 0;
-    }
 
-    function updateKpis(uniqueReqs, matchedRows, skippedErrors, outCols) {
-      els.kpiUniqueRequests.textContent = uniqueReqs.toLocaleString();
-      els.kpiMatchedRows.textContent = matchedRows.toLocaleString();
-      els.kpiSkippedRows.textContent = skippedErrors.toLocaleString();
-      els.kpiOutputCols.textContent = outCols.toLocaleString();
+      renderColumnPicker();
+      renderMasterTable();
+      renderSingleInspector();
+      renderProblemRows();
     }
 
     /**
-     * Render Column Picker Checkboxes
+     * Render Column Picker Popover Checkboxes
      */
-    function renderColumnFilter() {
+    function renderColumnPicker() {
       if (state.outputColumns.length === 0) {
         els.columnPickerList.innerHTML = `<span class="text-slate-500 text-[11px]">No columns available yet</span>`;
         return;
       }
 
       els.columnPickerList.innerHTML = state.outputColumns.map(col => {
-        const isPrimary = col === 'Request No';
-        const checked = state.selectedCols.has(col) ? 'checked' : '';
-        const disabled = isPrimary ? 'disabled' : '';
+        const isKey = col === 'Request No';
+        const checked = state.selectedCols.has(col);
         return `
-          <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-800/70 cursor-pointer select-none">
-            <input type="checkbox" data-col="${escapeHtml(col)}" ${checked} ${disabled} class="col-toggle w-3.5 h-3.5 rounded bg-slate-950 border-slate-700 text-indigo-600" />
-            <span class="truncate ${isPrimary ? 'font-semibold text-indigo-300' : 'text-slate-300'}" title="${escapeHtml(col)}">${escapeHtml(col)}</span>
+          <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-800/80 cursor-pointer select-none">
+            <input type="checkbox" data-col="${escapeHtml(col)}" ${checked ? 'checked' : ''} ${isKey ? 'disabled' : ''} class="w-3.5 h-3.5 rounded bg-slate-950 border-slate-700 text-indigo-600" />
+            <span class="truncate ${isKey ? 'font-semibold text-indigo-300' : 'text-slate-300'}" title="${escapeHtml(col)}">${escapeHtml(col)}</span>
           </label>`;
       }).join('');
     }
 
     /**
-     * Filter merged rows by search query
+     * Render Master Consolidated Table with Search & Pagination
      */
-    function getFilteredRows() {
-      const q = state.searchQuery.trim().toLowerCase();
-      if (!q) return state.mergedRows;
-
-      const visibleCols = state.outputColumns.filter(c => state.selectedCols.has(c));
-      return state.mergedRows.filter(row =>
-        visibleCols.some(col => String(row[col] ?? '').toLowerCase().includes(q))
-      );
-    }
-
-    /**
-     * Render Consolidated Master Data Table
-     */
-    function renderTable() {
+    function renderMasterTable() {
       const visibleCols = state.outputColumns.filter(c => state.selectedCols.has(c));
       els.kpiOutputCols.textContent = visibleCols.length.toLocaleString();
 
@@ -1113,63 +1336,75 @@
         return;
       }
 
-      // Header Row (Sticky Request No on left)
-      els.masterTableHead.innerHTML = `
-        <tr>
-          ${visibleCols.map((col, idx) => {
-            const stickyClass = idx === 0
-              ? 'sticky left-0 z-30 bg-slate-850 border-r border-slate-700/80 text-indigo-300'
-              : 'text-slate-300';
-            return `<th class="px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap ${stickyClass}">${escapeHtml(col)}</th>`;
-          }).join('')}
-        </tr>`;
+      const query = state.searchQuery.trim().toLowerCase();
+      const filteredRows = query
+        ? state.mergedRows.filter(row =>
+            visibleCols.some(col => String(row[col] ?? '').toLowerCase().includes(query))
+          )
+        : state.mergedRows;
 
-      const filtered = getFilteredRows();
-      const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+      const totalRows = filteredRows.length;
+      const totalPages = Math.max(1, Math.ceil(totalRows / state.pageSize));
       if (state.currentPage > totalPages) state.currentPage = totalPages;
 
       const startIdx = (state.currentPage - 1) * state.pageSize;
-      const pageSlice = filtered.slice(startIdx, startIdx + state.pageSize);
+      const endIdx = Math.min(startIdx + state.pageSize, totalRows);
+      const pageRows = filteredRows.slice(startIdx, endIdx);
 
-      if (pageSlice.length === 0) {
+      els.masterTableHead.innerHTML = `
+        <tr>
+          ${visibleCols.map((col, idx) => `
+            <th class="px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap ${
+              idx === 0
+                ? 'sticky left-0 z-30 bg-slate-850 text-indigo-300 border-r border-slate-700/80'
+                : 'text-slate-300'
+            }">
+              ${escapeHtml(col)}
+            </th>
+          `).join('')}
+        </tr>`;
+
+      if (pageRows.length === 0) {
         els.masterTableBody.innerHTML = `
           <tr>
             <td colspan="${visibleCols.length}" class="px-4 py-12 text-center text-slate-500">
-              No Request No records match "<span class="text-slate-300">${escapeHtml(state.searchQuery)}</span>".
+              No requests match "<span class="text-slate-300">${escapeHtml(state.searchQuery)}</span>".
             </td>
           </tr>`;
       } else {
-        els.masterTableBody.innerHTML = pageSlice.map(row => {
-          const cellsHtml = visibleCols.map((col, idx) => {
-            const val = row[col] ?? '';
-            if (idx === 0) {
+        els.masterTableBody.innerHTML = pageRows.map(row => `
+          <tr class="hover:bg-slate-800/40 transition-colors">
+            ${visibleCols.map((col, idx) => {
+              const val = row[col] ?? '';
+              if (idx === 0) {
+                return `
+                  <td class="px-3.5 py-2 font-mono font-semibold text-indigo-300 whitespace-nowrap sticky left-0 z-10 bg-slate-900 border-r border-slate-800">
+                    <button type="button" data-inspect-req="${escapeHtml(val)}" class="hover:underline text-left">
+                      ${escapeHtml(val)}
+                    </button>
+                  </td>`;
+              }
               return `
-                <td class="sticky left-0 z-10 bg-slate-900 group-hover:bg-slate-850 border-r border-slate-800 px-3.5 py-2 font-mono font-semibold text-indigo-300 whitespace-nowrap">
-                  <button type="button" data-inspect-req="${escapeHtml(row._rawEntry._keyNorm)}" class="hover:underline flex items-center gap-1.5" title="Inspect all associated rows for ${escapeHtml(val)}">
-                    <span>${escapeHtml(val)}</span>
-                  </button>
+                <td class="px-3.5 py-2 text-slate-300 max-w-xs truncate" title="${escapeHtml(val)}">
+                  ${val === '' ? '<span class="text-slate-600">&mdash;</span>' : escapeHtml(val)}
                 </td>`;
-            }
-            const displayVal = String(val).replace(/\n/g, ' | ');
-            return `<td class="px-3.5 py-2 text-slate-300 max-w-xs truncate whitespace-nowrap" title="${escapeHtml(val)}">${escapeHtml(displayVal)}</td>`;
-          }).join('');
-
-          return `<tr class="group hover:bg-slate-850/90 transition-colors">${cellsHtml}</tr>`;
-        }).join('');
+            }).join('')}
+          </tr>
+        `).join('');
       }
 
-      const showingStart = filtered.length === 0 ? 0 : startIdx + 1;
-      const showingEnd = Math.min(startIdx + state.pageSize, filtered.length);
-      els.paginationInfo.textContent = `Showing ${showingStart.toLocaleString()}–${showingEnd.toLocaleString()} of ${filtered.length.toLocaleString()} requests`;
+      els.paginationInfo.textContent = totalRows === 0
+        ? 'Showing 0 of 0 requests'
+        : `Showing ${startIdx + 1}–${endIdx} of ${totalRows.toLocaleString()} requests`;
       els.pageIndicator.textContent = `Page ${state.currentPage} / ${totalPages}`;
       els.btnPrevPage.disabled = state.currentPage <= 1;
       els.btnNextPage.disabled = state.currentPage >= totalPages;
     }
 
     /**
-     * Populate Single Request Inspector Dropdown & Render Cards
+     * Render Single Request Inspector Dropdown & Source Breakdown Cards
      */
-    function renderInspectorOptions(preselectNormKey = null) {
+    function renderSingleInspector(preferredReqNo) {
       if (state.mergedRows.length === 0) {
         els.inspectorSelect.innerHTML = `<option value="">-- No requests loaded --</option>`;
         els.inspectorMeta.textContent = '';
@@ -1180,27 +1415,25 @@
         return;
       }
 
-      const currentVal = preselectNormKey || els.inspectorSelect.value || state.mergedRows[0]._rawEntry._keyNorm;
+      const currentVal = preferredReqNo || els.inspectorSelect.value || state.mergedRows[0]['Request No'];
       els.inspectorSelect.innerHTML = state.mergedRows.map(r => {
-        const norm = r._rawEntry._keyNorm;
-        const disp = r['Request No'];
-        return `<option value="${escapeHtml(norm)}" ${norm === currentVal ? 'selected' : ''}>${escapeHtml(disp)}</option>`;
+        const req = r['Request No'];
+        return `<option value="${escapeHtml(req)}" ${req === currentVal ? 'selected' : ''}>${escapeHtml(req)}</option>`;
       }).join('');
 
-      renderInspectorCards(els.inspectorSelect.value);
-    }
+      const selectedRow = state.mergedRows.find(r => r['Request No'] === els.inspectorSelect.value) || state.mergedRows[0];
+      if (!selectedRow) return;
 
-    function renderInspectorCards(normKey) {
-      const found = state.mergedRows.find(r => r._rawEntry._keyNorm === normKey);
-      if (!found) return;
-
-      const entry = found._rawEntry;
+      const entry = selectedRow._rawEntry;
       const sourcesEntries = Array.from(entry._sources.entries());
-      const totalRows = sourcesEntries.reduce((sum, [, rows]) => sum + rows.length, 0);
-      els.inspectorMeta.textContent = `Found ${totalRows} row(s) across ${sourcesEntries.length} worksheet(s)`;
+      let totalRecords = 0;
+      sourcesEntries.forEach(([, rows]) => totalRecords += rows.length);
 
-      els.inspectorCards.innerHTML = sourcesEntries.map(([sourceLabel, rows]) => {
-        const rowsHtml = rows.map((rowObj, idx) => {
+      els.inspectorMeta.textContent = `Found ${totalRecords} matching row(s) across ${sourcesEntries.length} worksheet(s)`;
+
+      els.inspectorCards.innerHTML = sourcesEntries.map(([sourceLabel, rowItems]) => {
+        const rowsHtml = rowItems.map((item, idx) => {
+          const rowObj = item.row || item;
           const kvPairs = Object.entries(rowObj)
             .filter(([k, v]) => k !== '__rowNum' && formatRawCellValue(v) !== '')
             .map(([k, v]) => `
@@ -1212,7 +1445,7 @@
 
           return `
             <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800/80">
-              ${rows.length > 1 ? `<div class="text-[10px] font-mono uppercase tracking-wider text-indigo-400 mb-1.5">Record #${idx + 1} (Sheet Row ${rowObj.__rowNum || '?'})</div>` : ''}
+              ${rowItems.length > 1 ? `<div class="text-[10px] font-mono uppercase tracking-wider text-indigo-400 mb-1.5">Record #${idx + 1} (Sheet Row ${rowObj.__rowNum || '?'})</div>` : ''}
               ${kvPairs}
             </div>`;
         }).join('');
@@ -1221,7 +1454,7 @@
           <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
               <span class="text-xs font-semibold text-cyan-300 truncate" title="${escapeHtml(sourceLabel)}">${escapeHtml(sourceLabel)}</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300 shrink-0">${rows.length} row${rows.length > 1 ? 's' : ''}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300 shrink-0">${rowItems.length} row${rowItems.length > 1 ? 's' : ''}</span>
             </div>
             <div class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               ${rowsHtml}
@@ -1231,7 +1464,7 @@
     }
 
     /**
-     * Render Bottom Problem / Skipped Rows Table
+     * Render Problem / Skipped Rows Table at Bottom
      */
     function renderProblemRows() {
       const total = state.problemRows.length;
@@ -1246,316 +1479,203 @@
       }
 
       const query = state.problemSearchQuery.trim().toLowerCase();
-      const filtered = !query
-        ? state.problemRows
-        : state.problemRows.filter(p =>
+      const filtered = query
+        ? state.problemRows.filter(p =>
             p.fileName.toLowerCase().includes(query) ||
             p.sheetName.toLowerCase().includes(query) ||
             p.rawKey.toLowerCase().includes(query) ||
             p.reason.toLowerCase().includes(query) ||
-            p.details.toLowerCase().includes(query)
-          );
+            p.summary.toLowerCase().includes(query)
+          )
+        : state.problemRows;
 
-      const rowsHtml = filtered.map(p => `
-        <tr class="border-b border-slate-800/70 hover:bg-amber-950/20 transition">
-          <td class="px-3.5 py-2 text-xs text-slate-200 whitespace-nowrap font-medium">${escapeHtml(p.fileName)}</td>
-          <td class="px-3.5 py-2 text-xs font-mono text-cyan-300 whitespace-nowrap">${escapeHtml(p.sheetName)}</td>
-          <td class="px-3.5 py-2 text-xs font-mono text-slate-400 whitespace-nowrap">Row ${p.sheetRowNum}</td>
-          <td class="px-3.5 py-2 text-xs font-mono text-amber-300 whitespace-nowrap">${escapeHtml(p.rawKey)}</td>
-          <td class="px-3.5 py-2 text-xs whitespace-nowrap">
-            <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px]">${escapeHtml(p.reason)}</span>
-          </td>
-          <td class="px-3.5 py-2 text-xs text-slate-300 max-w-xl truncate" title="${escapeHtml(p.details)}">${escapeHtml(p.details)}</td>
-        </tr>
-      `).join('');
+      if (filtered.length === 0) {
+        els.problemRowsBody.innerHTML = `
+          <div class="p-6 text-center text-xs text-slate-500">
+            No problem rows match "<span class="text-slate-300">${escapeHtml(state.problemSearchQuery)}</span>".
+          </div>`;
+        return;
+      }
 
       els.problemRowsBody.innerHTML = `
-        <table class="w-full border-collapse text-left">
-          <thead class="sticky top-0 bg-slate-850 border-b border-slate-800 z-10">
+        <table class="w-full border-collapse text-left text-xs">
+          <thead class="sticky top-0 bg-slate-850 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
             <tr>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Source File</th>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Worksheet</th>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sheet Row</th>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Raw Key Value</th>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Issue / Reason</th>
-              <th class="px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Associated Row Data</th>
+              <th class="px-3.5 py-2">Source File</th>
+              <th class="px-3.5 py-2">Worksheet</th>
+              <th class="px-3.5 py-2">Row #</th>
+              <th class="px-3.5 py-2">Raw Key Value</th>
+              <th class="px-3.5 py-2">Issue / Reason</th>
+              <th class="px-3.5 py-2">Associated Row Data</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml || '<tr><td colspan="6" class="p-6 text-center text-xs text-slate-500">No problem rows match your filter.</td></tr>'}</tbody>
+          <tbody class="divide-y divide-slate-800/70">
+            ${filtered.slice(0, 500).map(p => `
+              <tr class="hover:bg-amber-950/15 transition-colors">
+                <td class="px-3.5 py-2 text-slate-300 whitespace-nowrap">${escapeHtml(p.fileName)}</td>
+                <td class="px-3.5 py-2 text-cyan-400 whitespace-nowrap">${escapeHtml(p.sheetName)}</td>
+                <td class="px-3.5 py-2 font-mono text-slate-400 whitespace-nowrap">${p.rowNum}</td>
+                <td class="px-3.5 py-2 font-mono text-amber-300 whitespace-nowrap">${escapeHtml(p.rawKey)}</td>
+                <td class="px-3.5 py-2 text-rose-300 whitespace-nowrap">${escapeHtml(p.reason)}</td>
+                <td class="px-3.5 py-2 text-slate-400 max-w-md truncate" title="${escapeHtml(p.summary)}">${escapeHtml(p.summary)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
         </table>`;
     }
 
     /**
-     * Export Consolidated Excel Workbook (.xlsx)
+     * Export Consolidated Master Table (+ Audit & Problem Rows) to .xlsx
      */
     function exportConsolidatedExcel() {
-      if (state.mergedRows.length === 0) return;
-
       const visibleCols = state.outputColumns.filter(c => state.selectedCols.has(c));
-      if (visibleCols.length === 0) {
-        showToast('Please select at least one column to export.', 'warning');
+      if (state.mergedRows.length === 0 || visibleCols.length === 0) {
+        showToast('Nothing to export yet. Load spreadsheets first.', 'warning');
         return;
       }
 
-      const exportData = state.mergedRows.map(row => {
-        const cleanObj = {};
-        for (const col of visibleCols) {
-          cleanObj[col] = row[col] !== undefined ? row[col] : '';
-        }
-        return cleanObj;
-      });
-
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: Consolidated Requests
-      const wsMaster = XLSX.utils.json_to_sheet(exportData, { header: visibleCols });
-      wsMaster['!cols'] = visibleCols.map(col => {
-        let maxLen = col.length + 4;
-        for (let i = 0; i < Math.min(exportData.length, 200); i++) {
-          const cellText = String(exportData[i][col] ?? '');
-          const longestLine = cellText.split('\n').reduce((m, line) => Math.max(m, line.length), 0);
-          if (longestLine + 3 > maxLen) maxLen = longestLine + 3;
+      const aoaData = [
+        visibleCols,
+        ...state.mergedRows.map(row =>
+          visibleCols.map(col => {
+            const val = row[col] ?? '';
+            if (col !== 'Request No' && val !== '' && !isNaN(Number(val)) && !/^0\d+/.test(String(val))) {
+              return Number(val);
+            }
+            return val;
+          })
+        )
+      ];
+
+      const wsMain = XLSX.utils.aoa_to_sheet(aoaData);
+      wsMain['!cols'] = visibleCols.map((col, idx) => {
+        let maxLen = col.length + 3;
+        for (let r = 1; r < Math.min(aoaData.length, 200); r++) {
+          const cellVal = String(aoaData[r][idx] ?? '');
+          if (cellVal.length > maxLen) maxLen = cellVal.length;
         }
         return { wch: Math.min(Math.max(maxLen, 12), 55) };
       });
-      XLSX.utils.book_append_sheet(wb, wsMaster, 'Consolidated Requests');
+      XLSX.utils.book_append_sheet(wb, wsMain, 'Consolidated Requests');
 
-      // Sheet 2: Audit & Source Summary
-      const auditRows = state.sheets.filter(s => s.enabled).map(s => ({
-        'Source Workbook': s.fileName,
-        'Worksheet Tab': s.sheetName,
-        'Join Key Column': s.keyCol,
-        'ID Validation': els.cfgStrictFourDigit.checked ? 'Strict 1-4 Digit Numeric' : 'Standard Text/Numeric',
-        'Total Data Rows': s.rows.length,
-        'Columns Imported': s.headers.length - 1,
-        'Consolidation Mode': els.cfgMultiMode.options[els.cfgMultiMode.selectedIndex].text
-      }));
-      const wsAudit = XLSX.utils.json_to_sheet(auditRows);
-      wsAudit['!cols'] = [
-        { wch: 30 }, { wch: 22 }, { wch: 22 }, { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 32 }
+      // Audit Summary Tab
+      const auditAoa = [
+        ['Merge Audit & Source Summary'],
+        ['Generated At', new Date().toLocaleString()],
+        ['Unique Requests Exported', state.mergedRows.length],
+        ['Skipped / Problem Rows', state.problemRows.length],
+        ['Strict 1-4 Digit Rule Enabled', els.cfgStrictFourDigit.checked ? 'Yes' : 'No'],
+        ['Multi-Row Mode', els.cfgMultiMode.value],
+        [],
+        ['Source File', 'Worksheet Tab', 'Join Key Column', 'Total Rows Read', 'Status']
       ];
+
+      state.sheets.forEach(s => {
+        auditAoa.push([
+          s.fileName,
+          s.sheetName,
+          s.keyCol,
+          s.rows.length,
+          s.enabled ? 'Included' : 'Excluded'
+        ]);
+      });
+
+      const wsAudit = XLSX.utils.aoa_to_sheet(auditAoa);
+      wsAudit['!cols'] = [{ wch: 32 }, { wch: 24 }, { wch: 20 }, { wch: 18 }, { wch: 14 }];
       XLSX.utils.book_append_sheet(wb, wsAudit, 'Merge Audit & Sources');
 
-      // Sheet 3: Optional Problem / Skipped Rows Tab
+      // Optional Problem Rows Tab
       if (els.cfgExportProblemRows.checked && state.problemRows.length > 0) {
-        const probExportRows = state.problemRows.map(p => ({
-          'Source File': p.fileName,
-          'Worksheet Tab': p.sheetName,
-          'Original Sheet Row': p.sheetRowNum,
-          'Key Column Checked': p.keyCol,
-          'Raw Key Value': p.rawKey,
-          'Skip Reason': p.reason,
-          'Associated Row Data': p.details
-        }));
-        const wsProb = XLSX.utils.json_to_sheet(probExportRows);
-        wsProb['!cols'] = [
-          { wch: 28 }, { wch: 20 }, { wch: 18 }, { wch: 20 }, { wch: 22 }, { wch: 28 }, { wch: 55 }
+        const problemAoa = [
+          ['Source File', 'Worksheet', 'Sheet Row #', 'Join Key Column', 'Raw Key Value', 'Issue / Reason', 'Associated Row Data'],
+          ...state.problemRows.map(p => [
+            p.fileName,
+            p.sheetName,
+            p.rowNum,
+            p.keyCol,
+            p.rawKey,
+            p.reason,
+            p.summary
+          ])
         ];
-        XLSX.utils.book_append_sheet(wb, wsProb, 'Problem Rows');
+        const wsProblems = XLSX.utils.aoa_to_sheet(problemAoa);
+        wsProblems['!cols'] = [{ wch: 28 }, { wch: 20 }, { wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 38 }, { wch: 55 }];
+        XLSX.utils.book_append_sheet(wb, wsProblems, 'Problem Rows');
       }
 
       const dateStamp = new Date().toISOString().slice(0, 10);
       const outFileName = `Consolidated_Requests_${dateStamp}.xlsx`;
       XLSX.writeFile(wb, outFileName);
-      showToast(`Exported "${outFileName}" (${state.mergedRows.length} unique requests).`, 'success');
+      showToast(`Exported "${outFileName}" (${state.mergedRows.length} requests).`, 'success');
     }
 
     /**
-     * Pull Latest Version from GitHub
-     */
-    function initGithubModalDefaults() {
-      const savedRepo = localStorage.getItem('gh_pull_repo');
-      const savedBranch = localStorage.getItem('gh_pull_branch');
-      const savedPath = localStorage.getItem('gh_pull_path');
-      const savedToken = localStorage.getItem('gh_pull_token');
-
-      if (savedRepo) {
-        els.ghRepoInput.value = savedRepo;
-      } else if (window.location.hostname.endsWith('.github.io')) {
-        const owner = window.location.hostname.replace('.github.io', '');
-        const repoSegment = window.location.pathname.split('/').filter(Boolean)[0] || '';
-        if (owner && repoSegment) {
-          els.ghRepoInput.value = `${owner}/${repoSegment}`;
-        }
-      }
-      if (savedBranch) els.ghBranchInput.value = savedBranch;
-      if (savedPath) els.ghPathInput.value = savedPath;
-      if (savedToken) els.ghTokenInput.value = savedToken;
-    }
-
-    async function pullLatestFromGitHub(mode = 'live') {
-      const repoInput = els.ghRepoInput.value.trim();
-      const branchInput = els.ghBranchInput.value.trim() || 'main';
-      const pathInput = els.ghPathInput.value.trim() || 'request-no-merger.html';
-      const tokenInput = els.ghTokenInput.value.trim();
-
-      if (!repoInput) {
-        els.ghPullStatus.classList.remove('hidden');
-        els.ghPullStatus.className = 'rounded-lg p-2.5 text-xs bg-rose-950/50 border border-rose-800/60 text-rose-300';
-        els.ghPullStatus.textContent = 'Please enter a GitHub repository (owner/repo) or direct raw URL.';
-        return;
-      }
-
-      els.btnGhPullLive.disabled = true;
-      els.btnGhPullDownload.disabled = true;
-      els.ghPullStatus.classList.remove('hidden');
-      els.ghPullStatus.className = 'rounded-lg p-2.5 text-xs bg-slate-950 border border-slate-800 text-cyan-300';
-      els.ghPullStatus.textContent = 'Fetching latest version from GitHub...';
-
-      try {
-        let targetRawUrl = '';
-        if (repoInput.startsWith('http://') || repoInput.startsWith('https://')) {
-          targetRawUrl = repoInput
-            .replace('https://github.com/', 'https://raw.githubusercontent.com/')
-            .replace('/blob/', '/');
-        } else {
-          const cleanRepo = repoInput.replace(/^\/+|\/+$/g, '');
-          const cleanPath = pathInput.replace(/^\/+/, '');
-          targetRawUrl = `https://raw.githubusercontent.com/${cleanRepo}/${branchInput}/${cleanPath}`;
-        }
-
-        const headers = {};
-        if (tokenInput) {
-          headers['Authorization'] = `token ${tokenInput}`;
-        }
-
-        const response = await fetch(targetRawUrl, { headers, cache: 'no-store' });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status} (${response.statusText}) fetching ${targetRawUrl}`);
-        }
-
-        const htmlContent = await response.text();
-        if (!htmlContent || !htmlContent.includes('<html')) {
-          throw new Error('Fetched file does not appear to be a valid HTML document.');
-        }
-
-        localStorage.setItem('gh_pull_repo', repoInput);
-        localStorage.setItem('gh_pull_branch', branchInput);
-        localStorage.setItem('gh_pull_path', pathInput);
-        if (tokenInput) {
-          localStorage.setItem('gh_pull_token', tokenInput);
-        } else {
-          localStorage.removeItem('gh_pull_token');
-        }
-
-        if (mode === 'download') {
-          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = pathInput.split('/').pop() || 'request-no-merger.html';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-          els.ghPullStatus.className = 'rounded-lg p-2.5 text-xs bg-emerald-950/50 border border-emerald-800/60 text-emerald-300';
-          els.ghPullStatus.textContent = 'Downloaded latest HTML file from GitHub.';
-          showToast('Downloaded latest version from GitHub.', 'success');
-        } else {
-          els.ghPullStatus.textContent = 'Applying update...';
-          showToast('Loaded latest version from GitHub!', 'success');
-          setTimeout(() => {
-            document.open();
-            document.write(htmlContent);
-            document.close();
-          }, 250);
-        }
-      } catch (err) {
-        console.error('GitHub pull error:', err);
-        els.ghPullStatus.className = 'rounded-lg p-2.5 text-xs bg-rose-950/50 border border-rose-800/60 text-rose-300';
-        els.ghPullStatus.textContent = `Pull failed: ${err.message}`;
-        showToast('Failed to pull from GitHub. Check repo path or token.', 'error');
-      } finally {
-        els.btnGhPullLive.disabled = false;
-        els.btnGhPullDownload.disabled = false;
-      }
-    }
-
-    /**
-     * Load Sample Multi-Sheet Dataset (1-4 digit CRN/Req IDs + sample problem rows)
+     * Load Built-in Sample Datasets (demonstrates 1-4 digit CRN/Req IDs, multi-ID splitting, subordinate tasks & problem rows)
      */
     function loadSampleDatasets() {
-      state.files = [
-        { id: 'sample_f1', name: 'IFS_Request_Headers.xlsx', size: 18420, sheetNames: ['Requests'] },
-        { id: 'sample_f2', name: 'Work_Tasks_Dispatch.xlsx', size: 24110, sheetNames: ['Tasks'] },
-        { id: 'sample_f3', name: 'Parts_And_Labor_Costs.xlsx', size: 19850, sheetNames: ['Materials', 'Labor'] }
+      state.sheets = [];
+
+      const sheet1Rows = [
+        { __rowNum: 2, 'CRN/Req': '42', 'Description': 'HVAC Chiller Vibration Inspection', 'Site': 'Plant North', 'Priority': 'High', 'Status': 'In Progress' },
+        { __rowNum: 3, 'CRN/Req': 'CRN-108', 'Description': 'Conveyor Motor Gearbox Replacement', 'Site': 'Plant North', 'Priority': 'Urgent', 'Status': 'Open' },
+        { __rowNum: 4, 'CRN/Req': '0715', 'Description': 'Annual Fire Suppression Valve Test', 'Site': 'Plant South', 'Priority': 'Medium', 'Status': 'Completed' },
+        { __rowNum: 5, 'CRN/Req': '1042', 'Description': 'PLC Firmware Security Patch', 'Site': 'Plant West', 'Priority': 'High', 'Status': 'In Progress' },
+        { __rowNum: 6, 'CRN/Req': '994812', 'Description': 'Legacy Archive Entry (Invalid >4 digit ID)', 'Site': 'Plant South', 'Priority': 'Low', 'Status': 'Closed' }
       ];
 
-      state.sheets = [
-        {
-          id: 'sample_s1',
-          fileId: 'sample_f1',
-          fileName: 'IFS_Request_Headers.xlsx',
-          sheetName: 'Requests',
-          keyCol: 'CRN/Req',
-          enabled: true,
-          headers: ['CRN/Req', 'Site', 'Asset ID', 'Priority', 'Status', 'Reported By'],
-          rows: [
-            { __rowNum: 2, 'CRN/Req': '42', 'Site': 'TUC-01', 'Asset ID': 'PUMP-A14', 'Priority': 'P1 - Critical', 'Status': 'In Progress', 'Reported By': 'M. Vance' },
-            { __rowNum: 3, 'CRN/Req': '108', 'Site': 'TUC-01', 'Asset ID': 'CONV-09', 'Priority': 'P2 - High', 'Status': 'Scheduled', 'Reported By': 'D. Chen' },
-            { __rowNum: 4, 'CRN/Req': '715', 'Site': 'PHX-02', 'Asset ID': 'HVAC-3B', 'Priority': 'P3 - Normal', 'Status': 'Completed', 'Reported By': 'R. Gomez' },
-            { __rowNum: 5, 'CRN/Req': '1042', 'Site': 'TUC-01', 'Asset ID': 'COMP-02', 'Priority': 'P1 - Critical', 'Status': 'In Progress', 'Reported By': 'S. Patel' },
-            { __rowNum: 6, 'CRN/Req': '', 'Site': 'TUC-01', 'Asset ID': 'VALVE-88', 'Priority': 'P3 - Normal', 'Status': 'Draft', 'Reported By': 'Unassigned' }
-          ]
-        },
-        {
-          id: 'sample_s2',
-          fileId: 'sample_f2',
-          fileName: 'Work_Tasks_Dispatch.xlsx',
-          sheetName: 'Tasks',
-          keyCol: 'Request No',
-          enabled: true,
-          headers: ['Request No', 'Task ID', 'Task Description', 'Technician', 'Status'],
-          rows: [
-            { __rowNum: 2, 'Request No': 'CRN-42', 'Task ID': 'T-901', 'Task Description': 'Isolate mechanical seal leak', 'Technician': 'J. Mercer', 'Status': 'Done' },
-            { __rowNum: 3, 'Request No': '42', 'Task ID': 'T-902', 'Task Description': 'Laser align drive shaft', 'Technician': 'A. Brooks', 'Status': 'Active' },
-            { __rowNum: 4, 'Request No': '0108', 'Task ID': 'T-910', 'Task Description': 'Replace belt tensioner roller', 'Technician': 'J. Mercer', 'Status': 'Assigned' },
-            { __rowNum: 5, 'Request No': '715', 'Task ID': 'T-922', 'Task Description': 'Calibrate damper actuator', 'Technician': 'K. Lin', 'Status': 'Closed' },
-            { __rowNum: 6, 'Request No': '1042', 'Task ID': 'T-930', 'Task Description': 'Inspect compressor oil pressure', 'Technician': 'A. Brooks', 'Status': 'Active' },
-            { __rowNum: 7, 'Request No': '994812', 'Task ID': 'T-999', 'Task Description': 'Legacy external ticket reference', 'Technician': 'K. Lin', 'Status': 'Hold' }
-          ]
-        },
-        {
-          id: 'sample_s3',
-          fileId: 'sample_f3',
-          fileName: 'Parts_And_Labor_Costs.xlsx',
-          sheetName: 'Materials',
-          keyCol: 'CRN',
-          enabled: true,
-          headers: ['CRN', 'Part Number', 'Part Description', 'Qty', 'Cost'],
-          rows: [
-            { __rowNum: 2, 'CRN': '42', 'Part Number': 'SEAL-440X', 'Part Description': 'Cartridge Mechanical Seal', 'Qty': '1', 'Cost': '485.00' },
-            { __rowNum: 3, 'CRN': '42', 'Part Number': 'SHIM-KIT-2', 'Part Description': 'Stainless Alignment Shims', 'Qty': '2', 'Cost': '64.50' },
-            { __rowNum: 4, 'CRN': '108', 'Part Number': 'RLR-882', 'Part Description': 'Heavy Duty Idler Roller', 'Qty': '3', 'Cost': '210.00' },
-            { __rowNum: 5, 'CRN': '1042', 'Part Number': 'FLT-90', 'Part Description': 'High-Pressure Oil Filter', 'Qty': '1', 'Cost': '95.00' }
-          ]
-        },
-        {
-          id: 'sample_s4',
-          fileId: 'sample_f3',
-          fileName: 'Parts_And_Labor_Costs.xlsx',
-          sheetName: 'Labor',
-          keyCol: 'Req No',
-          enabled: true,
-          headers: ['Req No', 'Craft', 'Hours'],
-          rows: [
-            { __rowNum: 2, 'Req No': '42', 'Craft': 'Millwright', 'Hours': '3.5' },
-            { __rowNum: 3, 'Req No': '42', 'Craft': 'Reliability Tech', 'Hours': '2.0' },
-            { __rowNum: 4, 'Req No': '108', 'Craft': 'Millwright', 'Hours': '4.0' },
-            { __rowNum: 5, 'Req No': '715', 'Craft': 'Controls', 'Hours': '1.5' },
-            { __rowNum: 6, 'Req No': '1042', 'Craft': 'Millwright', 'Hours': '2.5' }
-          ]
-        }
+      const sheet2Rows = [
+        { __rowNum: 2, 'Request No': '42', 'Task ID': 'T-901', 'Task Description': 'Vibration Sensor Diagnostic', 'Technician': 'A. Henderson', 'Hours': 3.5, 'Status': 'Done' },
+        { __rowNum: 3, 'Request No': '42', 'Task ID': 'T-902', 'Task Description': 'Laser Shaft Alignment', 'Technician': 'J. Chen', 'Hours': 4.0, 'Status': 'Active' },
+        { __rowNum: 4, 'Request No': '108, 715', 'Task ID': 'T-910', 'Task Description': 'Shared Safety Lockout / Tagout Audit', 'Technician': 'M. Patel', 'Hours': 2.5, 'Status': 'Done' },
+        { __rowNum: 5, 'Request No': '1042', 'Task ID': 'T-922', 'Task Description': 'Backup Ladder Logic & Flash PLC', 'Technician': 'J. Chen', 'Hours': 5.0, 'Status': 'Active' }
       ];
+
+      const sheet3Rows = [
+        { __rowNum: 2, 'Req No': '42', 'Part Number': 'BRG-4410', 'Part Description': 'Sealed Angular Bearing', 'Qty': 2, 'Cost': 240.00 },
+        { __rowNum: 3, 'Req No': '108', 'Part Number': 'MTR-3HP-9', 'Part Description': '3HP Inverter Duty Motor', 'Qty': 1, 'Cost': 890.00 },
+        { __rowNum: 4, 'Req No': '108', 'Part Number': 'CPL-202', 'Part Description': 'Flexible Shaft Coupling', 'Qty': 1, 'Cost': 115.50 },
+        { __rowNum: 5, 'Req No': '', 'Part Number': 'MISC-01', 'Part Description': 'Unassigned Shop Consumables', 'Qty': 5, 'Cost': 45.00 }
+      ];
+
+      state.sheets.push(
+        {
+          id: 'sample_1',
+          fileName: 'IFS_Requests_Export.xlsx',
+          sheetName: 'Requests',
+          headers: ['CRN/Req', 'Description', 'Site', 'Priority', 'Status'],
+          rows: sheet1Rows,
+          keyCol: 'CRN/Req',
+          enabled: true
+        },
+        {
+          id: 'sample_2',
+          fileName: 'Work_Tasks_Log.xlsx',
+          sheetName: 'Tasks',
+          headers: ['Request No', 'Task ID', 'Task Description', 'Technician', 'Hours', 'Status'],
+          rows: sheet2Rows,
+          keyCol: 'Request No',
+          enabled: true
+        },
+        {
+          id: 'sample_3',
+          fileName: 'Parts_And_Materials.csv',
+          sheetName: 'Sheet1',
+          headers: ['Req No', 'Part Number', 'Part Description', 'Qty', 'Cost'],
+          rows: sheet3Rows,
+          keyCol: 'Req No',
+          enabled: true
+        }
+      );
 
       renderLoadedSheets();
+      renderExtractionRules();
       runMergeEngine();
-      showToast('Loaded 4 sample worksheets across 3 workbooks (1–4 digit CRN/Req IDs).', 'success');
+      showToast('Loaded 3 sample spreadsheets (with 1–4 digit CRN/Req IDs, multi-ID rows & problem rows).', 'success');
     }
 
-    /**
-     * Event Listeners & UI Wiring
-     */
+    // --- Event Listeners ---
     els.dropZone.addEventListener('click', () => els.fileInput.click());
     els.dropZone.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1566,27 +1686,28 @@
 
     els.dropZone.addEventListener('dragover', e => {
       e.preventDefault();
-      els.dropZone.classList.add('border-indigo-400', 'bg-indigo-950/20');
+      els.dropZone.classList.add('border-indigo-500', 'bg-slate-900');
     });
 
     els.dropZone.addEventListener('dragleave', () => {
-      els.dropZone.classList.remove('border-indigo-400', 'bg-indigo-950/20');
+      els.dropZone.classList.remove('border-indigo-500', 'bg-slate-900');
     });
 
     els.dropZone.addEventListener('drop', e => {
       e.preventDefault();
-      els.dropZone.classList.remove('border-indigo-400', 'bg-indigo-950/20');
-      if (e.dataTransfer && e.dataTransfer.files) {
+      els.dropZone.classList.remove('border-indigo-500', 'bg-slate-900');
+      if (e.dataTransfer?.files) {
         handleFiles(e.dataTransfer.files);
       }
     });
 
     els.fileInput.addEventListener('change', e => {
-      handleFiles(e.target.files);
-      els.fileInput.value = '';
+      if (e.target.files) {
+        handleFiles(e.target.files);
+        e.target.value = '';
+      }
     });
 
-    // Loaded sheets list event delegation
     els.loadedSheetsList.addEventListener('change', e => {
       const target = e.target;
       const action = target.dataset.action;
@@ -1597,6 +1718,7 @@
       if (action === 'toggle-sheet') {
         sheet.enabled = target.checked;
         renderLoadedSheets();
+        renderExtractionRules();
         runMergeEngine();
       } else if (action === 'change-key') {
         sheet.keyCol = target.value;
@@ -1610,10 +1732,70 @@
       const sheetId = btn.dataset.id;
       state.sheets = state.sheets.filter(s => s.id !== sheetId);
       renderLoadedSheets();
+      renderExtractionRules();
       runMergeEngine();
     });
 
-    // Config changes trigger re-merge
+    // Subordinate Task / Custom Extraction Rule Builder Events
+    els.btnAddExtractionRule.addEventListener('click', () => {
+      const headers = getAllAvailableSourceHeaders();
+      const defaultMatchCol = headers.find(h => /task\s*(id|no|num|desc)|craft/i.test(h)) || headers[0] || 'Task ID';
+      const defaultExtractCol = headers.find(h => /tech|hours|status|desc/i.test(h)) || headers[1] || headers[0] || 'Technician';
+
+      state.extractionRules.push({
+        id: `rule_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        enabled: true,
+        sheetId: '__ALL__',
+        matchCol: defaultMatchCol,
+        operator: 'contains',
+        matchVal: '',
+        extractCol: defaultExtractCol,
+        outputColName: `Extracted_${state.extractionRules.length + 1}`
+      });
+      renderExtractionRules();
+      runMergeEngine();
+    });
+
+    els.extractionRulesList.addEventListener('input', e => {
+      const target = e.target;
+      const action = target.dataset.ruleAction;
+      const ruleId = target.dataset.ruleId;
+      const rule = state.extractionRules.find(r => r.id === ruleId);
+      if (!rule) return;
+
+      if (action === 'matchVal' || action === 'outputColName') {
+        rule[action] = target.value;
+        runMergeEngine();
+      }
+    });
+
+    els.extractionRulesList.addEventListener('change', e => {
+      const target = e.target;
+      const action = target.dataset.ruleAction;
+      const ruleId = target.dataset.ruleId;
+      const rule = state.extractionRules.find(r => r.id === ruleId);
+      if (!rule) return;
+
+      if (action === 'toggle') {
+        rule.enabled = target.checked;
+      } else if (['sheet', 'matchCol', 'operator', 'extractCol'].includes(action)) {
+        const prop = action === 'sheet' ? 'sheetId' : action;
+        rule[prop] = target.value;
+        if (action === 'operator') renderExtractionRules();
+      }
+      runMergeEngine();
+    });
+
+    els.extractionRulesList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-rule-action="remove"]');
+      if (!btn) return;
+      const ruleId = btn.dataset.ruleId;
+      state.extractionRules = state.extractionRules.filter(r => r.id !== ruleId);
+      renderExtractionRules();
+      runMergeEngine();
+    });
+
+    // Consolidation Config Changes
     [
       els.cfgMultiMode,
       els.cfgDelimiter,
@@ -1623,64 +1805,70 @@
       els.cfgSumNumeric,
       els.cfgIncludeSourceMeta
     ].forEach(el => {
-      el.addEventListener('change', () => {
-        if (state.sheets.length > 0) runMergeEngine();
-      });
+      el.addEventListener('change', () => runMergeEngine());
     });
 
-    // Sample & Clear & Export
-    els.btnLoadSample.addEventListener('click', loadSampleDatasets);
-
-    els.btnClearAll.addEventListener('click', () => {
-      state.files = [];
-      state.sheets = [];
-      state.mergedRows = [];
-      state.problemRows = [];
-      state.outputColumns = [];
-      state.selectedCols.clear();
-      state.skippedRowsCount = 0;
-      renderLoadedSheets();
-      runMergeEngine();
-      showToast('Cleared all loaded spreadsheets.', 'info');
+    // Search & Pagination
+    els.searchInput.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      state.currentPage = 1;
+      renderMasterTable();
     });
 
-    els.btnExportExcel.addEventListener('click', exportConsolidatedExcel);
-
-    // GitHub Modal Wiring
-    els.btnGithubModal.addEventListener('click', () => {
-      initGithubModalDefaults();
-      els.ghPullStatus.classList.add('hidden');
-      els.githubModal.classList.remove('hidden');
-    });
-
-    els.btnCloseGithubModal.addEventListener('click', () => {
-      els.githubModal.classList.add('hidden');
-    });
-
-    els.githubModal.addEventListener('click', e => {
-      if (e.target === els.githubModal) {
-        els.githubModal.classList.add('hidden');
+    els.btnPrevPage.addEventListener('click', () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        renderMasterTable();
       }
     });
 
-    els.btnGhPullLive.addEventListener('click', () => pullLatestFromGitHub('live'));
-    els.btnGhPullDownload.addEventListener('click', () => pullLatestFromGitHub('download'));
-
-    // Problem Rows Controls
-    els.problemSearchInput.addEventListener('input', e => {
-      state.problemSearchQuery = e.target.value;
-      renderProblemRows();
+    els.btnNextPage.addEventListener('click', () => {
+      state.currentPage++;
+      renderMasterTable();
     });
 
-    els.btnToggleProblemRows.addEventListener('click', () => {
-      const isHidden = els.problemRowsBody.classList.toggle('hidden');
-      els.btnToggleProblemRows.textContent = isHidden ? 'Expand' : 'Collapse';
+    // Column Picker Popover
+    els.btnColumnPicker.addEventListener('click', e => {
+      e.stopPropagation();
+      els.columnPickerPopover.classList.toggle('hidden');
     });
 
-    // Tabs (Consolidated Table vs Single Request Inspector)
-    function switchTab(tab) {
-      state.activeTab = tab;
-      if (tab === 'master') {
+    document.addEventListener('click', e => {
+      if (!els.columnPickerPopover.contains(e.target) && e.target !== els.btnColumnPicker) {
+        els.columnPickerPopover.classList.add('hidden');
+      }
+    });
+
+    els.columnPickerList.addEventListener('change', e => {
+      const col = e.target.dataset.col;
+      if (!col || col === 'Request No') return;
+      if (e.target.checked) {
+        state.selectedCols.add(col);
+      } else {
+        state.selectedCols.delete(col);
+      }
+      renderMasterTable();
+    });
+
+    els.btnSelectAllCols.addEventListener('click', () => {
+      state.outputColumns.forEach(c => state.selectedCols.add(c));
+      renderColumnPicker();
+      renderMasterTable();
+    });
+
+    els.btnDeselectAllCols.addEventListener('click', () => {
+      state.selectedCols.clear();
+      if (state.outputColumns.includes('Request No')) {
+        state.selectedCols.add('Request No');
+      }
+      renderColumnPicker();
+      renderMasterTable();
+    });
+
+    // View Tabs & Request Inspector Navigation
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      if (tabName === 'master') {
         els.tabMasterTable.className = 'px-3 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white transition';
         els.tabSingleInspector.className = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-white transition';
         els.viewMasterTable.classList.remove('hidden');
@@ -1696,73 +1884,180 @@
     els.tabMasterTable.addEventListener('click', () => switchTab('master'));
     els.tabSingleInspector.addEventListener('click', () => switchTab('inspector'));
 
-    // Click Request No in table to jump into Single Request Inspector
     els.masterTableBody.addEventListener('click', e => {
       const btn = e.target.closest('[data-inspect-req]');
       if (!btn) return;
-      const normKey = btn.dataset.inspectReq;
+      const reqNo = btn.dataset.inspectReq;
       switchTab('inspector');
-      renderInspectorOptions(normKey);
+      renderSingleInspector(reqNo);
     });
 
     els.inspectorSelect.addEventListener('change', e => {
-      renderInspectorCards(e.target.value);
+      renderSingleInspector(e.target.value);
     });
 
-    // Search & Pagination
-    els.searchInput.addEventListener('input', e => {
-      state.searchQuery = e.target.value;
-      state.currentPage = 1;
-      renderTable();
+    // Problem Rows Filter & Collapse
+    els.problemSearchInput.addEventListener('input', e => {
+      state.problemSearchQuery = e.target.value;
+      renderProblemRows();
     });
 
-    els.btnPrevPage.addEventListener('click', () => {
-      if (state.currentPage > 1) {
-        state.currentPage--;
-        renderTable();
-      }
+    els.btnToggleProblemRows.addEventListener('click', () => {
+      const isHidden = els.problemRowsBody.classList.toggle('hidden');
+      els.btnToggleProblemRows.textContent = isHidden ? 'Expand' : 'Collapse';
     });
 
-    els.btnNextPage.addEventListener('click', () => {
-      state.currentPage++;
-      renderTable();
-    });
+    // Top Header Actions
+    els.btnLoadSample.addEventListener('click', loadSampleDatasets);
 
-    // Column Picker Popover
-    els.btnColumnPicker.addEventListener('click', e => {
-      e.stopPropagation();
-      els.columnPickerPopover.classList.toggle('hidden');
-    });
-
-    document.addEventListener('click', e => {
-      if (!els.columnPickerPopover.contains(e.target) && !els.btnColumnPicker.contains(e.target)) {
-        els.columnPickerPopover.classList.add('hidden');
-      }
-    });
-
-    els.columnPickerList.addEventListener('change', e => {
-      if (!e.target.classList.contains('col-toggle')) return;
-      const col = e.target.dataset.col;
-      if (e.target.checked) {
-        state.selectedCols.add(col);
-      } else if (col !== 'Request No') {
-        state.selectedCols.delete(col);
-      }
-      renderTable();
-    });
-
-    els.btnSelectAllCols.addEventListener('click', () => {
-      state.outputColumns.forEach(c => state.selectedCols.add(c));
-      renderColumnFilter();
-      renderTable();
-    });
-
-    els.btnDeselectAllCols.addEventListener('click', () => {
+    els.btnClearAll.addEventListener('click', () => {
+      state.files = [];
+      state.sheets = [];
+      state.extractionRules = [];
+      state.mergedRows = [];
+      state.problemRows = [];
+      state.outputColumns = [];
       state.selectedCols.clear();
-      state.selectedCols.add('Request No');
-      renderColumnFilter();
-      renderTable();
+      state.skippedRowsCount = 0;
+      renderLoadedSheets();
+      renderExtractionRules();
+      runMergeEngine();
+      showToast('Cleared all loaded spreadsheets.', 'info');
     });
+
+    els.btnExportExcel.addEventListener('click', exportConsolidatedExcel);
+
+    // --- GitHub Pull Latest Version Logic ---
+    const GH_STORAGE_KEY = 'req_consolidator_gh_cfg_v1';
+
+    function loadGithubConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(GH_STORAGE_KEY) || '{}');
+        if (saved.repo) els.ghRepoInput.value = saved.repo;
+        if (saved.branch) els.ghBranchInput.value = saved.branch;
+        if (saved.path) els.ghPathInput.value = saved.path;
+        if (saved.token) els.ghTokenInput.value = saved.token;
+      } catch (_) {}
+    }
+
+    function saveGithubConfig() {
+      try {
+        localStorage.setItem(GH_STORAGE_KEY, JSON.stringify({
+          repo: els.ghRepoInput.value.trim(),
+          branch: els.ghBranchInput.value.trim() || 'main',
+          path: els.ghPathInput.value.trim() || 'request-no-merger.html',
+          token: els.ghTokenInput.value.trim()
+        }));
+      } catch (_) {}
+    }
+
+    function resolveGithubFetchTarget() {
+      const repoVal = els.ghRepoInput.value.trim();
+      const branch = els.ghBranchInput.value.trim() || 'main';
+      const filePath = (els.ghPathInput.value.trim() || 'request-no-merger.html').replace(/^\/+/, '');
+      const token = els.ghTokenInput.value.trim();
+
+      if (!repoVal) {
+        throw new Error('Please enter a GitHub repository (owner/repo) or direct file URL.');
+      }
+
+      if (/^https?:\/\//i.test(repoVal)) {
+        let rawUrl = repoVal;
+        const blobMatch = repoVal.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i);
+        if (blobMatch) {
+          rawUrl = `https://raw.githubusercontent.com/${blobMatch[1]}/${blobMatch[2]}/${blobMatch[3]}/${blobMatch[4]}`;
+        }
+        return { url: `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}t=${Date.now()}`, fileName: filePath.split('/').pop() || 'request-no-merger.html', token };
+      }
+
+      const cleanRepo = repoVal.replace(/^\/+|\/+$/g, '');
+      if (token) {
+        return {
+          url: `https://api.github.com/repos/${cleanRepo}/contents/${filePath}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`,
+          fileName: filePath.split('/').pop() || 'request-no-merger.html',
+          token,
+          isApi: true
+        };
+      }
+
+      return {
+        url: `https://raw.githubusercontent.com/${cleanRepo}/${encodeURIComponent(branch)}/${filePath}?t=${Date.now()}`,
+        fileName: filePath.split('/').pop() || 'request-no-merger.html',
+        token: ''
+      };
+    }
+
+    async function pullLatestFromGitHub(mode) {
+      try {
+        saveGithubConfig();
+        const target = resolveGithubFetchTarget();
+        els.ghPullStatus.classList.remove('hidden', 'text-rose-300', 'text-emerald-300');
+        els.ghPullStatus.classList.add('text-slate-300');
+        els.ghPullStatus.textContent = 'Fetching latest version from GitHub...';
+
+        const headers = { 'Accept': target.isApi ? 'application/vnd.github.v3.raw' : 'text/html,text/plain,*/*' };
+        if (target.token) {
+          headers['Authorization'] = `Bearer ${target.token}`;
+        }
+
+        const response = await fetch(target.url, { headers, cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`GitHub returned HTTP ${response.status} (${response.statusText})`);
+        }
+
+        const htmlContent = await response.text();
+        if (!htmlContent || !htmlContent.toLowerCase().includes('<html')) {
+          throw new Error('Fetched file does not appear to be valid HTML.');
+        }
+
+        els.ghPullStatus.classList.remove('text-slate-300');
+        els.ghPullStatus.classList.add('text-emerald-300');
+        els.ghPullStatus.textContent = `Successfully pulled latest version (${(htmlContent.length / 1024).toFixed(1)} KB).`;
+
+        if (mode === 'download') {
+          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = target.fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast(`Downloaded updated "${target.fileName}" from GitHub.`, 'success');
+        } else {
+          showToast('Applying latest GitHub build...', 'success');
+          setTimeout(() => {
+            document.open();
+            document.write(htmlContent);
+            document.close();
+          }, 350);
+        }
+      } catch (err) {
+        els.ghPullStatus.classList.remove('hidden', 'text-slate-300', 'text-emerald-300');
+        els.ghPullStatus.classList.add('text-rose-300');
+        els.ghPullStatus.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    els.btnGithubModal.addEventListener('click', () => {
+      loadGithubConfig();
+      els.ghPullStatus.classList.add('hidden');
+      els.githubModal.classList.remove('hidden');
+    });
+
+    els.btnCloseGithubModal.addEventListener('click', () => {
+      els.githubModal.classList.add('hidden');
+    });
+
+    els.githubModal.addEventListener('click', e => {
+      if (e.target === els.githubModal) {
+        els.githubModal.classList.add('hidden');
+      }
+    });
+
+    els.btnGhPullDownload.addEventListener('click', () => pullLatestFromGitHub('download'));
+    els.btnGhPullLive.addEventListener('click', () => pullLatestFromGitHub('live'));
   </script>
 </body>
 </html>
