@@ -218,8 +218,21 @@
       to { transform: rotate(360deg); }
     }
 
-    .btn-refresh-version.spinning svg {
-      animation: spinIcon 0.7s linear infinite;
+    .btn-refresh-version.spinning svg,
+    .btn-sync-viz.spinning svg {
+      animation: spinIcon 0.65s linear infinite;
+    }
+
+    .btn-sync-viz {
+      background-color: rgba(168, 85, 247, 0.16);
+      border-color: rgba(192, 132, 252, 0.48);
+      color: #e9d5ff;
+    }
+
+    .btn-sync-viz:hover:not(:disabled) {
+      background-color: rgba(168, 85, 247, 0.28);
+      border-color: #c084fc;
+      color: #ffffff;
     }
 
     .btn-manual-save {
@@ -339,21 +352,21 @@
     .text-warn { color: #fbbf24; }
 
     /* ==========================================================================
-       DATA VISUALIZATION SLOTS GRID (5 PLACEHOLDER PANELS)
+       DATA VISUALIZATION SLOTS GRID (5 LIVE VISUALIZATION PANELS)
        ========================================================================== */
     .viz-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
       gap: 12px;
       padding: 6px 20px 6px 20px;
     }
 
     .viz-slot-card {
       background-color: var(--bg-surface);
-      border: 1px dashed #3b4c66;
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
       padding: 12px 14px;
-      min-height: 175px;
+      min-height: 192px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -363,7 +376,15 @@
 
     .viz-slot-card:hover {
       border-color: #475569;
-      background-color: #212e42;
+    }
+
+    @keyframes vizSyncPulse {
+      0% { border-color: #c084fc; box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.28); }
+      100% { border-color: var(--border-subtle); box-shadow: var(--shadow-sm); }
+    }
+
+    .viz-slot-card.viz-sync-pulse {
+      animation: vizSyncPulse 0.65s ease-out;
     }
 
     .viz-slot-header {
@@ -385,26 +406,186 @@
     .viz-slot-badge {
       font-size: 0.65rem;
       font-family: var(--font-mono);
-      color: var(--text-muted);
-      background-color: var(--bg-input);
-      border: 1px solid var(--border-subtle);
+      color: #38bdf8;
+      background-color: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
       border-radius: 999px;
       padding: 1px 7px;
+      white-space: nowrap;
     }
 
     .viz-slot-body {
       flex: 1;
       display: flex;
       flex-direction: column;
-      align-items: center;
       justify-content: center;
-      text-align: center;
-      color: var(--text-muted);
+      color: var(--text-primary);
       font-size: 0.76rem;
       border-radius: var(--radius-sm);
-      background-color: rgba(11, 17, 32, 0.45);
-      padding: 12px;
+      background-color: rgba(11, 17, 32, 0.55);
+      border: 1px solid rgba(51, 65, 85, 0.45);
+      padding: 9px 10px;
       gap: 6px;
+      overflow: hidden;
+    }
+
+    .viz-empty-note {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      text-align: center;
+      padding: 18px 8px;
+    }
+
+    .viz-bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .viz-bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .viz-bar-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.71rem;
+      gap: 6px;
+    }
+
+    .viz-bar-name {
+      color: var(--text-primary);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .viz-bar-val {
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      font-size: 0.69rem;
+      white-space: nowrap;
+    }
+
+    .viz-bar-track {
+      width: 100%;
+      height: 6px;
+      background-color: #162033;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .viz-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .viz-donut-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .viz-legend-list {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .viz-legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.71rem;
+    }
+
+    .viz-legend-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .viz-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .viz-sla-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .viz-sla-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background-color: #131d30;
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      font-size: 0.73rem;
+    }
+
+    .viz-sla-row.alert-danger {
+      background-color: rgba(239, 68, 68, 0.14);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .viz-sla-row.alert-warn {
+      background-color: rgba(245, 158, 11, 0.14);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .viz-sla-count {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+
+    .viz-month-col {
+      cursor: pointer;
+    }
+
+    .viz-month-col:hover .viz-month-bg {
+      fill: rgba(56, 189, 248, 0.14);
+    }
+
+    .viz-month-col.selected .viz-month-bg {
+      fill: rgba(16, 185, 129, 0.18);
+      stroke: #34d399;
+      stroke-width: 1;
+    }
+
+    .viz-clear-chip {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 0.63rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .viz-clear-chip:hover {
+      background: rgba(56, 189, 248, 0.3);
+      color: #ffffff;
     }
 
     /* ==========================================================================
@@ -1966,6 +2147,13 @@
         Pull Latest Version
       </button>
 
+      <button type="button" class="btn btn-sync-viz" id="btnSyncVisuals" title="Manually update, recalculate, and sync all 5 visualizations with current ticket data">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.5 2v6h-6"/><path d="M2.5 22v-6h6"/><path d="M2.9 11.5a10 10 0 0 1 18.1-4.3L21.5 8"/><path d="M21.1 12.5a10 10 0 0 1-18.1 4.3L2.5 16"/>
+        </svg>
+        Sync Visuals
+      </button>
+
       <button type="button" class="btn" id="btnToggleMonthly" title="View historical (Invoiced = Yes) and projected revenue grouped by Planned Finish month">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
@@ -2041,72 +2229,47 @@
   </section>
 
   <!-- ========================================================================
-       DATA VISUALIZATION CONTAINER SLOTS (5 BLANK PANELS)
+       DATA VISUALIZATION CONTAINER SLOTS (5 LIVE ANALYTICS PANELS)
        ======================================================================== -->
   <section class="viz-grid" id="vizGridSection" aria-label="Data Visualization Panels">
     <div class="viz-slot-card" id="vizSlot1">
       <div class="viz-slot-header">
-        <span class="viz-slot-title">Visualization 1</span>
-        <span class="viz-slot-badge">Slot 1</span>
+        <span class="viz-slot-title">Pipeline by Status</span>
+        <span class="viz-slot-badge" id="vizSlot1Badge">0 Jobs</span>
       </div>
-      <div class="viz-slot-body" id="vizSlot1Body">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.55">
-          <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-        </svg>
-        <span>Blank Visualization Panel</span>
-      </div>
+      <div class="viz-slot-body" id="vizSlot1Body"></div>
     </div>
 
     <div class="viz-slot-card" id="vizSlot2">
       <div class="viz-slot-header">
-        <span class="viz-slot-title">Visualization 2</span>
-        <span class="viz-slot-badge">Slot 2</span>
+        <span class="viz-slot-title">Tech Hours &amp; Load</span>
+        <span class="viz-slot-badge" id="vizSlot2Badge">0.0 hrs</span>
       </div>
-      <div class="viz-slot-body" id="vizSlot2Body">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.55">
-          <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>
-        </svg>
-        <span>Blank Visualization Panel</span>
-      </div>
+      <div class="viz-slot-body" id="vizSlot2Body"></div>
     </div>
 
     <div class="viz-slot-card" id="vizSlot3">
       <div class="viz-slot-header">
-        <span class="viz-slot-title">Visualization 3</span>
-        <span class="viz-slot-badge">Slot 3</span>
+        <span class="viz-slot-title">Actual Rev by Month</span>
+        <span class="viz-slot-badge" id="vizSlot3Badge">Planned Finish</span>
       </div>
-      <div class="viz-slot-body" id="vizSlot3Body">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.55">
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-        </svg>
-        <span>Blank Visualization Panel</span>
-      </div>
+      <div class="viz-slot-body" id="vizSlot3Body"></div>
     </div>
 
     <div class="viz-slot-card" id="vizSlot4">
       <div class="viz-slot-header">
-        <span class="viz-slot-title">Visualization 4</span>
-        <span class="viz-slot-badge">Slot 4</span>
+        <span class="viz-slot-title">Pay Type Mix</span>
+        <span class="viz-slot-badge" id="vizSlot4Badge">W vs CP</span>
       </div>
-      <div class="viz-slot-body" id="vizSlot4Body">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.55">
-          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
-        </svg>
-        <span>Blank Visualization Panel</span>
-      </div>
+      <div class="viz-slot-body" id="vizSlot4Body"></div>
     </div>
 
     <div class="viz-slot-card" id="vizSlot5">
       <div class="viz-slot-header">
-        <span class="viz-slot-title">Visualization 5</span>
-        <span class="viz-slot-badge">Slot 5</span>
+        <span class="viz-slot-title">Urgency &amp; SLA Radar</span>
+        <span class="viz-slot-badge" id="vizSlot5Badge">Healthy</span>
       </div>
-      <div class="viz-slot-body" id="vizSlot5Body">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.55">
-          <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-        </svg>
-        <span>Blank Visualization Panel</span>
-      </div>
+      <div class="viz-slot-body" id="vizSlot5Body"></div>
     </div>
   </section>
 
@@ -2147,7 +2310,7 @@
        ======================================================================== -->
   <section class="import-section" aria-label="Excel and CSV Spreadsheet Import">
     <div class="dropzone-grid">
-      <div class="dropzone-bar" id="excelDropzone" tabindex="0" role="button" aria-label="Drop Excel or CSV file here to stage tickets">
+      <div class="dropzone-bar" id="excelDropzone" tabindex="0" role="button" aria-label="Freshdesk Tickets">
         <div class="dropzone-info">
           <div class="dropzone-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -2155,7 +2318,7 @@
             </svg>
           </div>
           <div class="dropzone-text">
-            <strong>Drop Excel (.xlsx, .xls) or CSV here to stage tickets</strong>
+            <strong>Freshdesk Tickets</strong>
             <span>Auto-detects columns, formats Request No as "Req ###", and stages new tickets or Status updates</span>
           </div>
         </div>
@@ -2167,7 +2330,7 @@
         </div>
       </div>
 
-      <div class="dropzone-bar dropzone-pf" id="pfDropzone" tabindex="0" role="button" aria-label="Drop Excel or CSV file here to update Planned Finish dates by Request No">
+      <div class="dropzone-bar dropzone-pf" id="pfDropzone" tabindex="0" role="button" aria-label="Request Tasks">
         <div class="dropzone-info">
           <div class="dropzone-icon pf-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -2175,7 +2338,7 @@
             </svg>
           </div>
           <div class="dropzone-text">
-            <strong>Drop Schedule Sheet to Sync Planned Finish by Request No</strong>
+            <strong>Request Tasks</strong>
             <span>Matches Request No against existing tickets &amp; updates their Planned Finish date</span>
           </div>
         </div>
@@ -2187,7 +2350,7 @@
         </div>
       </div>
 
-      <div class="dropzone-bar dropzone-tech" id="techDropzone" tabindex="0" role="button" aria-label="Drop Excel or CSV file here to sync Technician first name and summed Work Hours by Request No">
+      <div class="dropzone-bar dropzone-tech" id="techDropzone" tabindex="0" role="button" aria-label="Request Task Clockings">
         <div class="dropzone-info">
           <div class="dropzone-icon tech-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -2195,8 +2358,8 @@
             </svg>
           </div>
           <div class="dropzone-text">
-            <strong>Drop Dispatch Sheet to Sync Technician &amp; Hours by Request No</strong>
-            <span>Maps "Resource ID Description" → Tech first name &amp; sums "Work Hours" per Request No</span>
+            <strong>Request Task Clockings</strong>
+            <span>Maps "Resource ID Description" → Tech initials &amp; sums "Work Hours" per Request No</span>
           </div>
         </div>
         <div class="dropzone-actions">
@@ -2207,7 +2370,7 @@
         </div>
       </div>
 
-      <div class="dropzone-bar dropzone-inv" id="invDropzone" tabindex="0" role="button" aria-label="Drop Excel or CSV file here to calculate and sync Actual Revenue by Request ID">
+      <div class="dropzone-bar dropzone-inv" id="invDropzone" tabindex="0" role="button" aria-label="Customer Order Lines">
         <div class="dropzone-info">
           <div class="dropzone-icon inv-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -2215,7 +2378,7 @@
             </svg>
           </div>
           <div class="dropzone-text">
-            <strong>Drop Invoice Sheet to Sync Actual Revenue by Request ID</strong>
+            <strong>Customer Order Lines</strong>
             <span>Sums (Qty to Invoice × Sales Price Amount/Base) &amp; sets Invoiced Y/N = Yes if Status is Invoiced/Closed</span>
           </div>
         </div>
@@ -2320,7 +2483,7 @@
               <th class="no-sort col-compact">Matched Ticket #</th>
               <th class="no-sort col-customer">Customer Name</th>
               <th class="no-sort">Current Tech</th>
-              <th class="no-sort">New Tech (First Name)</th>
+              <th class="no-sort">New Tech (Initials)</th>
               <th class="no-sort num-col col-compact">Curr Hrs</th>
               <th class="no-sort num-col col-compact">Summed Work Hrs</th>
               <th class="no-sort" style="text-align:right; min-width:118px;">Action</th>
@@ -2901,6 +3064,14 @@
       // Pre-seeded 5-person technician crew
       const DEFAULT_TECHS = ['AH', 'JC', 'JJ', 'MT', 'GP'];
 
+      // Known first-name to two-letter initial map for existing saved records
+      const KNOWN_TECH_INITIALS = {
+        justin: 'JJ',
+        steve: 'SF',
+        grant: 'GP',
+        yovanni: 'YR'
+      };
+
       // Application State
       let state = {
         tickets: [],
@@ -2914,12 +3085,13 @@
         filterTech: 'ALL',
         filterTruckDownOnly: false,
         filterBillingType: 'ALL',
-        columnFilters: {}, // { [colKey]: Set<string> } of allowed normalized values
+        filterPlannedMonth: 'ALL',
+        columnFilters: {},
         activePopoverCol: null,
         popoverDraftSelected: null,
         popoverSearchQuery: '',
         lastDeleted: null,
-        // Excel / CSV Import & Staging State
+        // Freshdesk Tickets Staging State
         stagingWorkbook: null,
         stagingFileName: '',
         stagingRawRows: [],
@@ -2930,7 +3102,7 @@
         stagingSkippedUnchanged: 0,
         showMappingBar: false,
         showMonthlyPanel: false,
-        // Planned Finish Sync Dropzone State
+        // Request Tasks (Planned Finish Sync) State
         pfWorkbook: null,
         pfFileName: '',
         pfRawRows: [],
@@ -2941,7 +3113,7 @@
         pfUnmatchedCount: 0,
         pfAlreadyCurrentCount: 0,
         showPfMappingBar: false,
-        // Technician & Work Hours Sync Dropzone State (Resource ID -> Technician First Name, Work Hours -> Per-Tech Hours)
+        // Request Task Clockings (Technician & Work Hours Sync) State
         techWorkbook: null,
         techFileName: '',
         techRawRows: [],
@@ -2953,7 +3125,7 @@
         techUnmatchedSamples: [],
         techAlreadyCurrentCount: 0,
         showTechMappingBar: false,
-        // Invoiced / Actual Revenue Sync Dropzone State (Qty to Invoice * Sales Price Amount/Base summed by Request ID)
+        // Customer Order Lines (Invoiced / Actual Revenue Sync) State
         invWorkbook: null,
         invFileName: '',
         invRawRows: [],
@@ -2988,7 +3160,6 @@
       };
 
       // Fuzzy Header Synonyms for Smart Spreadsheet Auto-Mapping
-      // Note: techHours intentionally has no default synonyms so it maps to "— Ignore —" (0 hrs) unless selected manually.
       const HEADER_SYNONYMS = {
         ticketNo: ['ticket', 'ticket #', 'ticket no', 'ticket number', 'wo', 'work order', 'job #', 'job no', 'case', 'id'],
         truckDown: ['truck down', 'unit down', 'vor', 'vehicle off road', 'down', 'emergency', 'breakdown'],
@@ -3068,18 +3239,35 @@
         kpiVariance: document.getElementById('kpiVariance'),
         kpiVariancePct: document.getElementById('kpiVariancePct'),
 
+        // 5 Data Visualization Panels
+        vizSlot1: document.getElementById('vizSlot1'),
+        vizSlot1Badge: document.getElementById('vizSlot1Badge'),
+        vizSlot1Body: document.getElementById('vizSlot1Body'),
+        vizSlot2: document.getElementById('vizSlot2'),
+        vizSlot2Badge: document.getElementById('vizSlot2Badge'),
+        vizSlot2Body: document.getElementById('vizSlot2Body'),
+        vizSlot3: document.getElementById('vizSlot3'),
+        vizSlot3Badge: document.getElementById('vizSlot3Badge'),
+        vizSlot3Body: document.getElementById('vizSlot3Body'),
+        vizSlot4: document.getElementById('vizSlot4'),
+        vizSlot4Badge: document.getElementById('vizSlot4Badge'),
+        vizSlot4Body: document.getElementById('vizSlot4Body'),
+        vizSlot5: document.getElementById('vizSlot5'),
+        vizSlot5Badge: document.getElementById('vizSlot5Badge'),
+        vizSlot5Body: document.getElementById('vizSlot5Body'),
+
         // Monthly Revenue Forecast & History Panel
         btnToggleMonthly: document.getElementById('btnToggleMonthly'),
         btnCloseMonthly: document.getElementById('btnCloseMonthly'),
         monthlySection: document.getElementById('monthlySection'),
         monthlyTbody: document.getElementById('monthlyTbody'),
 
-        // Main Spreadsheet Import Dropzone & Staging
+        // Freshdesk Tickets Dropzone & Staging
         excelDropzone: document.getElementById('excelDropzone'),
         btnBrowseExcel: document.getElementById('btnBrowseExcel'),
         fileExcelInput: document.getElementById('fileExcelInput'),
 
-        // Planned Finish Sync Dropzone & Staging
+        // Request Tasks Dropzone & Staging
         pfDropzone: document.getElementById('pfDropzone'),
         btnBrowsePfExcel: document.getElementById('btnBrowsePfExcel'),
         filePfExcelInput: document.getElementById('filePfExcelInput'),
@@ -3096,7 +3284,7 @@
         btnApplyAllPf: document.getElementById('btnApplyAllPf'),
         btnClearPfStaging: document.getElementById('btnClearPfStaging'),
 
-        // Technician Sync Dropzone & Staging
+        // Request Task Clockings Dropzone & Staging
         techDropzone: document.getElementById('techDropzone'),
         btnBrowseTechExcel: document.getElementById('btnBrowseTechExcel'),
         fileTechExcelInput: document.getElementById('fileTechExcelInput'),
@@ -3113,7 +3301,7 @@
         btnApplyAllTech: document.getElementById('btnApplyAllTech'),
         btnClearTechStaging: document.getElementById('btnClearTechStaging'),
 
-        // Invoiced / Actual Revenue Sync Dropzone & Staging
+        // Customer Order Lines Dropzone & Staging
         invDropzone: document.getElementById('invDropzone'),
         btnBrowseInvExcel: document.getElementById('btnBrowseInvExcel'),
         fileInvExcelInput: document.getElementById('fileInvExcelInput'),
@@ -3152,6 +3340,7 @@
         saveStatusText: document.getElementById('saveStatusText'),
         btnManualSave: document.getElementById('btnManualSave'),
         btnPullLatest: document.getElementById('btnPullLatest'),
+        btnSyncVisuals: document.getElementById('btnSyncVisuals'),
         btnManageLists: document.getElementById('btnManageLists'),
         btnCopyExcel: document.getElementById('btnCopyExcel'),
         btnExportCsv: document.getElementById('btnExportCsv'),
@@ -3186,10 +3375,6 @@
         return `${year}-${month}-${day}`;
       }
 
-      /**
-       * Calculates whole calendar days elapsed from isoDateStr to todayISO.
-       * Returns null if date is invalid.
-       */
       function getDaysSinceISO(isoDateStr, todayISO = getTodayISO()) {
         if (!isoDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoDateStr)) return null;
         const [y1, m1, d1] = isoDateStr.split('-').map(Number);
@@ -3227,39 +3412,6 @@
         return s;
       }
 
-      /**
-       * Extracts uppercase first and last initials for a Technician
-       * (e.g., "Justin Jones" -> "JJ", "Flores, Steve" -> "SF", "AH" -> "AH").
-       */
-      function formatTechInitials(val) {
-        if (val === null || val === undefined) return '';
-        const s = String(val).trim();
-        if (!s) return '';
-        if (/^[A-Za-z]{2,3}$/.test(s)) {
-          return s.toUpperCase();
-        }
-        let first = '';
-        let last = '';
-        if (s.includes(',')) {
-          const parts = s.split(',').map(p => p.trim()).filter(Boolean);
-          last = (parts[0] || '').split(/\s+/)[0] || '';
-          first = (parts[1] || '').split(/\s+/)[0] || '';
-        } else {
-          const words = s.split(/\s+/).filter(Boolean);
-          first = words[0] || '';
-          last = words.length > 1 ? words[words.length - 1] : '';
-        }
-        const fChar = first.replace(/[^A-Za-z]/g, '').charAt(0);
-        const lChar = last.replace(/[^A-Za-z]/g, '').charAt(0);
-        if (fChar && lChar) return (fChar + lChar).toUpperCase();
-        if (fChar) return fChar.toUpperCase();
-        return s;
-      }
-
-      /**
-       * Extracts and returns only the first name for an Agent.
-       * Handles both "First Last" and "Last, First" formats cleanly.
-       */
       function formatAgentFirstName(val) {
         if (val === null || val === undefined) return '';
         const s = String(val).trim();
@@ -3272,55 +3424,62 @@
       }
 
       /**
-       * Extracts uppercase first and last initials for a Technician
-       * (e.g., "Justin Jones" -> "JJ", "Flores, Steve" -> "SF", "AH" -> "AH").
+       * Converts a technician name into uppercase First + Last initials (e.g., "Justin Jones" -> "JJ", "Steve Flores" -> "SF").
        */
       function formatTechInitials(val) {
         if (val === null || val === undefined) return '';
-        const s = String(val).trim();
+        let s = String(val).trim();
         if (!s) return '';
-        if (/^[A-Za-z]{2,3}$/.test(s)) {
-          return s.toUpperCase();
+
+        s = s.replace(/\([^)]*\)/g, '').trim();
+        if (!s) return '';
+
+        if (/^[A-Za-z]{2,3}$/.test(s) && s === s.toUpperCase()) {
+          return s;
         }
+
         let first = '';
         let last = '';
+
         if (s.includes(',')) {
-          const parts = s.split(',').map(p => p.trim()).filter(Boolean);
-          last = (parts[0] || '').split(/\s+/)[0] || '';
-          first = (parts[1] || '').split(/\s+/)[0] || '';
+          const [lastPart, firstPart] = s.split(',').map(p => p.trim());
+          first = (firstPart || '').split(/\s+/)[0] || '';
+          last = (lastPart || '').split(/\s+/)[0] || '';
         } else {
-          const words = s.split(/\s+/).filter(Boolean);
-          first = words[0] || '';
-          last = words.length > 1 ? words[words.length - 1] : '';
+          const parts = s.split(/\s+/).filter(Boolean);
+          if (parts.length >= 2) {
+            first = parts[0];
+            last = parts[parts.length - 1];
+          } else if (parts.length === 1) {
+            const single = parts[0];
+            const mapped = KNOWN_TECH_INITIALS[single.toLowerCase()];
+            if (mapped) return mapped;
+            return single.toUpperCase();
+          }
         }
-        const fChar = first.replace(/[^A-Za-z]/g, '').charAt(0);
-        const lChar = last.replace(/[^A-Za-z]/g, '').charAt(0);
-        if (fChar && lChar) return (fChar + lChar).toUpperCase();
-        if (fChar) return fChar.toUpperCase();
-        return s;
+
+        const fChar = first.replace(/[^a-zA-Z]/g, '').charAt(0).toUpperCase();
+        const lChar = last.replace(/[^a-zA-Z]/g, '').charAt(0).toUpperCase();
+        if (fChar && lChar) return `${fChar}${lChar}`;
+        if (fChar) return fChar;
+        return s.toUpperCase();
       }
 
-      /**
-       * Extracts and returns only the first name for an Agent or Technician.
-       * Handles both "First Last" and "Last, First" formats cleanly.
-       */
-      function formatAgentFirstName(val) {
-        if (val === null || val === undefined) return '';
-        const s = String(val).trim();
+      function formatMultiTechList(rawVal) {
+        const s = String(rawVal || '').trim();
         if (!s) return '';
-        if (s.includes(',')) {
-          const afterComma = s.split(',')[1]?.trim() || '';
-          return afterComma.split(/\s+/)[0] || s.split(',')[0].trim();
-        }
-        return s.split(/\s+/)[0];
+        const seen = new Set();
+        const codes = [];
+        s.split(',').forEach(part => {
+          const code = formatTechInitials(part);
+          if (code && !seen.has(code.toLowerCase())) {
+            seen.add(code.toLowerCase());
+            codes.push(code);
+          }
+        });
+        return codes.join(', ');
       }
 
-      /**
-       * Scrubs Request No left-to-right:
-       * - Prioritizes the first "Req ###" / "Request ###" match from left to right
-       * - Strips periods ("Req. 42" -> "Req 042"), "#" signs, and trailing notes
-       * - Zero-pads 1-3 digit numbers to 3 digits ("Req 042") and preserves 4+ digits ("Req 1234")
-       */
       function formatRequestNo(val) {
         if (val === null || val === undefined) return '';
         let s = String(val).trim();
@@ -3365,7 +3524,6 @@
             .reduce((acc, part) => acc + parseHoursInput(part), 0);
           return Math.max(0, Math.round(sum * 100) / 100);
         }
-        // Support "HH:MM" duration format if present in dispatch exports
         const colonMatch = s.match(/^(\d+):(\d{1,2})(?::\d{1,2})?$/);
         if (colonMatch) {
           const hrs = parseInt(colonMatch[1], 10) + parseInt(colonMatch[2], 10) / 60;
@@ -3415,21 +3573,6 @@
         const num = parseFloat(val);
         if (isNaN(num)) return '0.0';
         return Number.isInteger(num) ? num.toFixed(1) : String(Math.round(num * 100) / 100);
-      }
-
-      function formatMultiTechList(rawVal) {
-        const s = String(rawVal || '').trim();
-        if (!s) return '';
-        const seen = new Set();
-        const initialsList = [];
-        s.split(',').forEach(part => {
-          const code = formatTechInitials(part);
-          if (code && !seen.has(code.toLowerCase())) {
-            seen.add(code.toLowerCase());
-            initialsList.push(code);
-          }
-        });
-        return initialsList.join(', ');
       }
 
       function normalizeDateValue(val) {
@@ -3589,6 +3732,31 @@
         }
       }
 
+      function handleSyncVisuals() {
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.matches('input.cell-edit, select.status-select')) {
+          activeEl.dispatchEvent(new Event('change', { bubbles: true }));
+          activeEl.blur();
+        }
+
+        if (els.btnSyncVisuals) {
+          els.btnSyncVisuals.classList.add('spinning');
+          setTimeout(() => els.btnSyncVisuals.classList.remove('spinning'), 650);
+        }
+
+        const rows = getFilteredAndSortedTickets();
+        updateKPIs(rows);
+
+        [els.vizSlot1, els.vizSlot2, els.vizSlot3, els.vizSlot4, els.vizSlot5].forEach(card => {
+          if (!card) return;
+          card.classList.remove('viz-sync-pulse');
+          void card.offsetWidth;
+          card.classList.add('viz-sync-pulse');
+        });
+
+        showToast(`Visualizations synced across ${rows.length} ticket${rows.length === 1 ? '' : 's'}.`, 'success');
+      }
+
       function loadState() {
         try {
           const rawTickets = localStorage.getItem(STORAGE_KEYS.TICKETS);
@@ -3598,6 +3766,7 @@
               let migrated = false;
               state.tickets = parsed.map(t => {
                 const scrubbedReq = formatRequestNo(t.requestNo || '');
+                const normTech = formatMultiTechList(t.tech || '');
                 const normOwner = formatAgentFirstName(t.owner || '');
                 const normInv = normalizeInvoicedValue(t.invoiced, t.status);
                 const normResp = normalizeDateValue(t.lastResponse) || normalizeDateValue(t.dateCreated) || '';
@@ -3605,6 +3774,7 @@
                 const normBilling = normalizeBillingTypeValue(t.billingType);
                 if (
                   scrubbedReq !== (t.requestNo || '') ||
+                  normTech !== (t.tech || '') ||
                   normOwner !== (t.owner || '') ||
                   normInv !== t.invoiced ||
                   normResp !== (t.lastResponse || '') ||
@@ -3616,6 +3786,7 @@
                 return {
                   ...t,
                   requestNo: scrubbedReq,
+                  tech: normTech,
                   owner: normOwner,
                   invoiced: normInv,
                   lastResponse: normResp,
@@ -3639,7 +3810,18 @@
           if (rawTechs) {
             const parsed = JSON.parse(rawTechs);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              state.technicians = parsed;
+              const seenTechs = new Set();
+              const normalizedTechs = [];
+              parsed.forEach(item => {
+                const code = formatTechInitials(item);
+                if (code && !seenTechs.has(code.toLowerCase())) {
+                  seenTechs.add(code.toLowerCase());
+                  normalizedTechs.push(code);
+                }
+              });
+              if (normalizedTechs.length > 0) {
+                state.technicians = normalizedTechs;
+              }
             }
           }
 
@@ -3670,7 +3852,9 @@
       }
 
       function learnDropdownValue(listKey, rawVal) {
-        const val = String(rawVal || '').trim();
+        const val = listKey === 'technicians'
+          ? formatTechInitials(rawVal)
+          : String(rawVal || '').trim();
         if (!val) return;
         const arr = state[listKey];
         if (!Array.isArray(arr)) return;
@@ -3687,7 +3871,9 @@
       function syncDropdownsFromTickets() {
         state.tickets.forEach(t => {
           if (t.customer) learnDropdownValue('customers', t.customer);
-          if (t.tech) learnDropdownValue('technicians', t.tech);
+          if (t.tech) {
+            String(t.tech).split(',').forEach(code => learnDropdownValue('technicians', code.trim()));
+          }
           if (t.owner) learnDropdownValue('owners', t.owner);
         });
       }
@@ -3706,7 +3892,12 @@
           const prev = els.filterTech.value;
           const allTechs = new Set([...state.technicians]);
           state.tickets.forEach(t => {
-            if (t.tech) allTechs.add(t.tech);
+            if (t.tech) {
+              String(t.tech).split(',').forEach(code => {
+                const clean = formatTechInitials(code);
+                if (clean) allTechs.add(clean);
+              });
+            }
           });
           const sortedTechs = Array.from(allTechs).sort((a, b) => a.localeCompare(b));
           els.filterTech.innerHTML =
@@ -3838,6 +4029,14 @@
           return false;
         }
 
+        if (excludeCol !== 'plannedMonth' && state.filterPlannedMonth !== 'ALL') {
+          const pf = normalizeDateValue(ticket.plannedFinish);
+          const ym = pf ? pf.slice(0, 7) : '__UNSCHEDULED__';
+          if (ym !== state.filterPlannedMonth) {
+            return false;
+          }
+        }
+
         if (excludeCol !== 'billingType' && billingFilter !== 'ALL') {
           const bVal = normalizeBillingTypeValue(ticket.billingType);
           if (billingFilter === 'UNSET') {
@@ -3858,8 +4057,12 @@
         }
 
         if (excludeCol !== 'tech') {
-          if (techFilter !== 'ALL' && ticket.tech !== techFilter) {
-            return false;
+          if (techFilter !== 'ALL') {
+            const techCodes = formatMultiTechList(ticket.tech)
+              .split(',')
+              .map(c => c.trim())
+              .filter(Boolean);
+            if (!techCodes.includes(techFilter)) return false;
           }
         }
 
@@ -3923,6 +4126,326 @@
         });
       }
 
+      /* ======================================================================
+         5 LIVE DATA VISUALIZATION RENDERERS
+         ====================================================================== */
+      function formatCompactK(val) {
+        const n = Math.abs(Number(val) || 0);
+        if (n >= 1000000) return `$${(n / 1000000).toFixed(1)}M`;
+        if (n >= 1000) return `$${(n / 1000).toFixed(1)}k`;
+        return `$${n.toFixed(0)}`;
+      }
+
+      function renderVisualizations(visibleRows) {
+        if (!els.vizSlot1Body) return;
+        const rows = Array.isArray(visibleRows) ? visibleRows : [];
+        const total = rows.length;
+        const today = getTodayISO();
+
+        // 1. SLOT 1: Pipeline by Status
+        if (els.vizSlot1Badge) els.vizSlot1Badge.textContent = `${total} Job${total === 1 ? '' : 's'}`;
+        if (total === 0) {
+          els.vizSlot1Body.innerHTML = `<div class="viz-empty-note">No tickets in view</div>`;
+        } else {
+          const statusColorMap = {
+            'Open': '#38bdf8',
+            'Ready for Scheduling': '#2dd4bf',
+            'Technician Scheduled': '#818cf8',
+            'Scheduled': '#6366f1',
+            'In Progress': '#fbbf24',
+            'Pending Parts': '#fb923c',
+            'Job Completed': '#34d399',
+            'Completed': '#10b981',
+            'Invoiced': '#c084fc',
+            'Cancelled': '#94a3b8'
+          };
+          const counts = new Map();
+          rows.forEach(r => {
+            const st = r.status || 'Open';
+            counts.set(st, (counts.get(st) || 0) + 1);
+          });
+          const sortedStatuses = Array.from(counts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 4);
+          const maxSt = sortedStatuses[0]?.[1] || 1;
+
+          els.vizSlot1Body.innerHTML = `<div class="viz-bar-list">${sortedStatuses
+            .map(([st, cnt]) => {
+              const pct = Math.round((cnt / total) * 100);
+              const wPct = Math.max(8, Math.round((cnt / maxSt) * 100));
+              const clr = statusColorMap[st] || '#38bdf8';
+              return `
+                <div class="viz-bar-row">
+                  <div class="viz-bar-meta">
+                    <span class="viz-bar-name" title="${escapeHtml(st)}">${escapeHtml(st)}</span>
+                    <span class="viz-bar-val">${cnt} (${pct}%)</span>
+                  </div>
+                  <div class="viz-bar-track">
+                    <div class="viz-bar-fill" style="width:${wPct}%; background-color:${clr};"></div>
+                  </div>
+                </div>`;
+            })
+            .join('')}</div>`;
+        }
+
+        // 2. SLOT 2: Tech Hours & Load
+        const techStats = new Map();
+        let grandTechHours = 0;
+        rows.forEach(r => {
+          const techs = formatMultiTechList(r.tech)
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean);
+          const rawHrsParts = String(r.techHours ?? '')
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+            .map(p => parseHoursInput(p));
+          const totalRowHrs = parseHoursInput(r.techHours);
+          grandTechHours += totalRowHrs;
+
+          if (techs.length === 0) {
+            if (totalRowHrs > 0) {
+              const prev = techStats.get('Unassigned') || { hours: 0, jobs: 0 };
+              techStats.set('Unassigned', { hours: prev.hours + totalRowHrs, jobs: prev.jobs + 1 });
+            }
+            return;
+          }
+
+          techs.forEach((code, idx) => {
+            const prev = techStats.get(code) || { hours: 0, jobs: 0 };
+            let allocHrs = 0;
+            if (rawHrsParts.length === techs.length) {
+              allocHrs = rawHrsParts[idx] || 0;
+            } else if (idx === 0) {
+              allocHrs = totalRowHrs;
+            }
+            techStats.set(code, {
+              hours: Math.round((prev.hours + allocHrs) * 100) / 100,
+              jobs: prev.jobs + 1
+            });
+          });
+        });
+
+        if (els.vizSlot2Badge) {
+          els.vizSlot2Badge.textContent = `${formatHoursDisplay(grandTechHours)} hrs`;
+        }
+        if (els.vizSlot2Body) {
+          const sortedTechs = Array.from(techStats.entries())
+            .sort((a, b) => b[1].hours - a[1].hours || b[1].jobs - a[1].jobs)
+            .slice(0, 5);
+
+          if (sortedTechs.length === 0) {
+            els.vizSlot2Body.innerHTML = `<div class="viz-empty-note">No technician assignments or hours logged</div>`;
+          } else {
+            const maxMetric = Math.max(
+              1,
+              ...sortedTechs.map(([, stat]) => (stat.hours > 0 ? stat.hours : stat.jobs))
+            );
+            const techColors = ['#38bdf8', '#10b981', '#fbbf24', '#c084fc', '#fb923c'];
+
+            els.vizSlot2Body.innerHTML = `<div class="viz-bar-list">${sortedTechs
+              .map(([code, stat], idx) => {
+                const metricVal = stat.hours > 0 ? stat.hours : stat.jobs;
+                const wPct = Math.max(8, Math.round((metricVal / maxMetric) * 100));
+                const clr = techColors[idx % techColors.length];
+                return `
+                  <div class="viz-bar-row">
+                    <div class="viz-bar-meta">
+                      <span class="viz-bar-name cell-mono">${escapeHtml(code)}</span>
+                      <span class="viz-bar-val">${formatHoursDisplay(stat.hours)}h • ${stat.jobs} job${stat.jobs === 1 ? '' : 's'}</span>
+                    </div>
+                    <div class="viz-bar-track">
+                      <div class="viz-bar-fill" style="width:${wPct}%; background-color:${clr};"></div>
+                    </div>
+                  </div>`;
+              })
+              .join('')}</div>`;
+          }
+        }
+
+        // 3. SLOT 3: Actual Revenue by Planned Finish Month (Interactive / Selectable)
+        const baseRowsForMonths = state.tickets.filter(t => passesGlobalAndColumnFilters(t, 'plannedMonth'));
+        const monthBuckets = new Map();
+        baseRowsForMonths.forEach(r => {
+          const pf = normalizeDateValue(r.plannedFinish);
+          const ym = pf ? pf.slice(0, 7) : '__UNSCHEDULED__';
+          if (!monthBuckets.has(ym)) {
+            monthBuckets.set(ym, { ym, exp: 0, act: 0, invCount: 0, totalCount: 0 });
+          }
+          const b = monthBuckets.get(ym);
+          b.totalCount += 1;
+          b.exp += parseFloat(r.expectedRev) || 0;
+          if (normalizeInvoicedValue(r.invoiced, r.status) === 'Yes') {
+            b.act += parseFloat(r.actualRev) || 0;
+            b.invCount += 1;
+          }
+        });
+
+        const sortedMonths = Array.from(monthBuckets.keys())
+          .sort((a, b) => {
+            if (a === '__UNSCHEDULED__') return 1;
+            if (b === '__UNSCHEDULED__') return -1;
+            return a.localeCompare(b);
+          })
+          .slice(-6);
+
+        const activeMonth = state.filterPlannedMonth;
+        if (els.vizSlot3Badge) {
+          if (activeMonth !== 'ALL') {
+            els.vizSlot3Badge.textContent = activeMonth === '__UNSCHEDULED__' ? 'Unsched ×' : `${formatMonthLabel(activeMonth)} ×`;
+            els.vizSlot3Badge.style.cursor = 'pointer';
+            els.vizSlot3Badge.title = 'Click to clear month filter';
+          } else {
+            els.vizSlot3Badge.textContent = sortedMonths.length > 0 ? `${sortedMonths.length} Mo • Click` : 'Planned Finish';
+            els.vizSlot3Badge.style.cursor = 'default';
+            els.vizSlot3Badge.title = 'Click any month bar below to filter the dashboard';
+          }
+        }
+
+        if (sortedMonths.length === 0) {
+          els.vizSlot3Body.innerHTML = `<div class="viz-empty-note">Add Planned Finish dates to chart Actual Revenue</div>`;
+        } else {
+          const maxRev = Math.max(
+            1,
+            ...sortedMonths.map(ym => Math.max(monthBuckets.get(ym).act, monthBuckets.get(ym).exp * 0.35))
+          );
+          const colStep = 44;
+          const svgWidth = Math.max(150, sortedMonths.length * colStep + 12);
+          const barColsHtml = sortedMonths
+            .map((ym, idx) => {
+              const b = monthBuckets.get(ym);
+              const actH = b.act > 0 ? Math.max(6, Math.round((b.act / maxRev) * 56)) : 2;
+              const expH = b.exp > 0 ? Math.max(4, Math.round((b.exp / maxRev) * 56)) : 0;
+              const xBase = idx * colStep + 8;
+              const isSelected = activeMonth === ym;
+              const moLabel = ym === '__UNSCHEDULED__'
+                ? 'Unsched'
+                : new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1)
+                    .toLocaleDateString('en-US', { month: 'short' });
+              const fullTitle = ym === '__UNSCHEDULED__' ? 'Unscheduled (No Planned Finish)' : formatMonthLabel(ym);
+              const valTag = b.act > 0 ? formatCompactK(b.act) : '$0';
+
+              return `
+                <g class="viz-month-col ${isSelected ? 'selected' : ''}" data-month-ym="${escapeHtml(ym)}">
+                  <title>${fullTitle}: Actual Rev ${formatCurrency(b.act)} (${b.invCount} invoiced) | Expected ${formatCurrency(b.exp)} — Click to ${isSelected ? 'clear filter' : 'filter by month'}</title>
+                  <rect class="viz-month-bg" x="${xBase - 2}" y="2" width="${colStep - 4}" height="86" rx="4" fill="transparent" />
+                  ${expH > 0 ? `<rect x="${xBase + 4}" y="${68 - expH}" width="11" height="${expH}" rx="2" fill="#38bdf8" opacity="0.35" />` : ''}
+                  <rect x="${xBase + 17}" y="${68 - actH}" width="15" height="${actH}" rx="2" fill="${isSelected ? '#34d399' : '#10b981'}" />
+                  <text x="${xBase + 18}" y="${Math.max(10, 65 - actH)}" fill="${isSelected ? '#6ee7b7' : '#cbd5e1'}" font-size="8" text-anchor="middle" font-family="monospace">${escapeHtml(valTag)}</text>
+                  <text x="${xBase + 18}" y="82" fill="${isSelected ? '#34d399' : '#94a3b8'}" font-size="9" font-weight="${isSelected ? '700' : '400'}" text-anchor="middle" font-family="monospace">${escapeHtml(moLabel)}</text>
+                </g>`;
+            })
+            .join('');
+
+          const activeMonthNote = activeMonth !== 'ALL'
+            ? `<button type="button" class="viz-clear-chip" id="btnClearVizMonth">Clear: ${escapeHtml(activeMonth === '__UNSCHEDULED__' ? 'Unsched' : formatMonthLabel(activeMonth))} ✕</button>`
+            : `<span>Click bar to select</span>`;
+
+          els.vizSlot3Body.innerHTML = `
+            <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.66rem; color:var(--text-secondary); gap:4px;">
+              <span><span style="color:#10b981;">■</span> Actual <span style="color:#38bdf8; opacity:0.65;">■</span> Exp</span>
+              ${activeMonthNote}
+            </div>
+            <svg viewBox="0 0 ${svgWidth} 90" style="width:100%; height:96px; overflow:visible;">
+              <line x1="4" y1="68" x2="${svgWidth - 4}" y2="68" stroke="#334155" stroke-width="1" />
+              ${barColsHtml}
+            </svg>`;
+        }
+
+        // 4. SLOT 4: Pay Type Mix (Warranty vs Customer Pay vs Unspecified)
+        let cpCount = 0;
+        let warrCount = 0;
+        let unsetCount = 0;
+        rows.forEach(r => {
+          const bt = normalizeBillingTypeValue(r.billingType);
+          if (bt === 'Customer Pay') cpCount++;
+          else if (bt === 'Warranty') warrCount++;
+          else unsetCount++;
+        });
+
+        if (els.vizSlot4Badge) {
+          const taggedPct = total > 0 ? Math.round(((cpCount + warrCount) / total) * 100) : 0;
+          els.vizSlot4Badge.textContent = `${taggedPct}% Tagged`;
+        }
+        if (total === 0) {
+          els.vizSlot4Body.innerHTML = `<div class="viz-empty-note">No pay type data in view</div>`;
+        } else {
+          const radius = 28;
+          const circ = 2 * Math.PI * radius;
+          const cpLen = (cpCount / total) * circ;
+          const warrLen = (warrCount / total) * circ;
+          const unsetLen = (unsetCount / total) * circ;
+
+          els.vizSlot4Body.innerHTML = `
+            <div class="viz-donut-wrap">
+              <svg width="74" height="74" viewBox="0 0 74 74" style="flex-shrink:0;">
+                <circle cx="37" cy="37" r="${radius}" fill="none" stroke="#1e293b" stroke-width="9" />
+                <circle cx="37" cy="37" r="${radius}" fill="none" stroke="#10b981" stroke-width="9"
+                  stroke-dasharray="${cpLen} ${circ}" transform="rotate(-90 37 37)" />
+                <circle cx="37" cy="37" r="${radius}" fill="none" stroke="#a855f7" stroke-width="9"
+                  stroke-dasharray="${warrLen} ${circ}" stroke-dashoffset="${-cpLen}" transform="rotate(-90 37 37)" />
+                <circle cx="37" cy="37" r="${radius}" fill="none" stroke="#64748b" stroke-width="9"
+                  stroke-dasharray="${unsetLen} ${circ}" stroke-dashoffset="${-(cpLen + warrLen)}" transform="rotate(-90 37 37)" />
+                <text x="37" y="40" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700" font-family="monospace">${total}</text>
+              </svg>
+              <div class="viz-legend-list">
+                <div class="viz-legend-item">
+                  <span class="viz-legend-left"><span class="viz-dot" style="background:#10b981;"></span><span>Cust Pay</span></span>
+                  <span class="viz-bar-val">${cpCount}</span>
+                </div>
+                <div class="viz-legend-item">
+                  <span class="viz-legend-left"><span class="viz-dot" style="background:#a855f7;"></span><span>Warranty</span></span>
+                  <span class="viz-bar-val">${warrCount}</span>
+                </div>
+                <div class="viz-legend-item">
+                  <span class="viz-legend-left"><span class="viz-dot" style="background:#64748b;"></span><span>Unset</span></span>
+                  <span class="viz-bar-val">${unsetCount}</span>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        // 5. SLOT 5: Urgency & SLA Radar
+        let activeTruckDown = 0;
+        let overdueFinish = 0;
+        let staleResponse = 0;
+
+        rows.forEach(r => {
+          const isClosed = r.status === 'Completed' || r.status === 'Job Completed' || r.status === 'Invoiced' || r.status === 'Cancelled';
+          if (isClosed) return;
+          if (r.truckDown) activeTruckDown++;
+          if (r.plannedFinish && r.plannedFinish < today) overdueFinish++;
+          const refDate = r.lastResponse || r.dateCreated;
+          const daysSince = getDaysSinceISO(refDate, today);
+          if (daysSince !== null && daysSince > 2) staleResponse++;
+        });
+
+        const totalAlerts = activeTruckDown + overdueFinish + staleResponse;
+        if (els.vizSlot5Badge) {
+          els.vizSlot5Badge.textContent = totalAlerts > 0 ? `${totalAlerts} Flag${totalAlerts === 1 ? '' : 's'}` : 'All Clear';
+          els.vizSlot5Badge.style.color = totalAlerts > 0 ? '#fca5a5' : '#34d399';
+          els.vizSlot5Badge.style.borderColor = totalAlerts > 0 ? 'rgba(248,113,113,0.45)' : 'rgba(52,211,153,0.4)';
+          els.vizSlot5Badge.style.backgroundColor = totalAlerts > 0 ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.14)';
+        }
+
+        els.vizSlot5Body.innerHTML = `
+          <div class="viz-sla-grid">
+            <div class="viz-sla-row ${activeTruckDown > 0 ? 'alert-danger' : ''}">
+              <span>🚚 Active Truck Down</span>
+              <span class="viz-sla-count ${activeTruckDown > 0 ? 'text-negative' : 'text-positive'}">${activeTruckDown}</span>
+            </div>
+            <div class="viz-sla-row ${overdueFinish > 0 ? 'alert-warn' : ''}">
+              <span>📅 Overdue Finish</span>
+              <span class="viz-sla-count ${overdueFinish > 0 ? 'text-warn' : 'text-positive'}">${overdueFinish}</span>
+            </div>
+            <div class="viz-sla-row ${staleResponse > 0 ? 'alert-danger' : ''}">
+              <span>⚠ Stale (&gt; 2 Days)</span>
+              <span class="viz-sla-count ${staleResponse > 0 ? 'text-negative' : 'text-positive'}">${staleResponse}</span>
+            </div>
+          </div>`;
+      }
+
       function updateKPIs(visibleRows) {
         const total = visibleRows.length;
         const activeCount = visibleRows.filter(
@@ -3969,6 +4492,7 @@
             : 'No Invoiced (Yes) jobs in view';
         }
 
+        renderVisualizations(visibleRows);
         renderMonthlyRevenueBreakdown(visibleRows);
       }
 
@@ -4314,9 +4838,19 @@
         }
 
         const activeColKeys = Object.keys(state.columnFilters);
+        const badgeParts = [];
+        if (state.filterPlannedMonth !== 'ALL') {
+          const mLabel = state.filterPlannedMonth === '__UNSCHEDULED__'
+            ? 'Unscheduled'
+            : formatMonthLabel(state.filterPlannedMonth);
+          badgeParts.push(`Month: ${mLabel}`);
+        }
         if (activeColKeys.length > 0) {
           const names = activeColKeys.map(k => FIELD_LABELS[k] || k).join(', ');
-          els.activeColFilterBadge.textContent = `Column Filters (${activeColKeys.length}): ${names}`;
+          badgeParts.push(`Columns (${activeColKeys.length}): ${names}`);
+        }
+        if (badgeParts.length > 0) {
+          els.activeColFilterBadge.textContent = `Filtered • ${badgeParts.join(' | ')}`;
           els.activeColFilterBadge.style.display = 'inline';
         } else {
           els.activeColFilterBadge.style.display = 'none';
@@ -4328,6 +4862,7 @@
           state.filterTech !== 'ALL' ||
           state.filterTruckDownOnly ||
           state.filterBillingType !== 'ALL' ||
+          state.filterPlannedMonth !== 'ALL' ||
           activeColKeys.length > 0;
         els.btnClearFilters.style.display = hasActiveFilter ? 'inline-flex' : 'none';
 
@@ -4353,6 +4888,7 @@
             const isStaleResponse = !isClosed && daysSinceResponse !== null && daysSinceResponse > 2;
             const statusClass = 'status-' + String(t.status || 'Open').replace(/\s+/g, '-');
             const invoicedVal = normalizeInvoicedValue(t.invoiced, t.status);
+            const techDisplay = formatMultiTechList(t.tech);
 
             const isTruckDown = Boolean(t.truckDown);
             const daysSinceCreated = getDaysSinceISO(t.dateCreated, today);
@@ -4397,7 +4933,7 @@
                   </div>
                 </td>
                 <td class="col-customer"><input type="text" class="cell-edit" data-field="customer" list="dlCustomers" value="${escapeHtml(t.customer)}" placeholder="—" style="min-width:210px;" aria-label="Customer Name" /></td>
-                <td><input type="text" class="cell-edit" data-field="tech" list="dlTechnicians" value="${escapeHtml(t.tech)}" placeholder="—" style="min-width:84px; max-width:145px;" title="${escapeHtml(t.tech || '')}" aria-label="Technician" /></td>
+                <td><input type="text" class="cell-edit cell-mono" data-field="tech" list="dlTechnicians" value="${escapeHtml(techDisplay)}" placeholder="—" style="min-width:68px; max-width:125px;" title="${escapeHtml(techDisplay)}" aria-label="Technician" /></td>
                 <td class="num-col col-compact"><input type="text" class="cell-edit cell-hours" data-field="techHours" value="${escapeHtml(formatHoursDisplay(t.techHours))}" style="${hoursInputStyle}" title="${escapeHtml(hoursTitle)}" aria-label="Tech Hours" /></td>
                 <td><input type="text" class="cell-edit" data-field="owner" list="dlOwners" value="${escapeHtml(t.owner)}" placeholder="—" style="max-width:115px;" aria-label="Agent" /></td>
                 <td>
@@ -4462,7 +4998,7 @@
         state.tickets.unshift(cleaned);
         if (cleaned.customer) learnDropdownValue('customers', cleaned.customer);
         if (cleaned.tech) {
-          cleaned.tech.split(',').forEach(name => learnDropdownValue('technicians', name.trim()));
+          cleaned.tech.split(',').forEach(code => learnDropdownValue('technicians', code.trim()));
         }
         if (cleaned.owner) learnDropdownValue('owners', cleaned.owner);
 
@@ -4498,7 +5034,7 @@
           const val = formatMultiTechList(rawValue);
           ticket.tech = val;
           if (val) {
-            val.split(',').forEach(name => learnDropdownValue('technicians', name.trim()));
+            val.split(',').forEach(code => learnDropdownValue('technicians', code.trim()));
           }
         } else if (field === 'owner') {
           const val = formatAgentFirstName(rawValue);
@@ -4702,10 +5238,8 @@
             const norm = String(h || '').trim().toLowerCase().replace(/[^a-z0-9#\/\s]+/g, ' ').replace(/\s+/g, ' ').trim();
             if (!norm) return;
 
-            // Avoid matching generic "status" to "current scheduling status"
             if (fieldKey === 'status' && norm.includes('schedul')) return;
 
-            // Avoid matching boolean/timestamp columns like "Technician On Site" / "Technician On" as Technician Name
             if (fieldKey === 'tech' && /\btechnician\s+on\b|\btech\s+on\b|\bon\s*site\b|\bon\s*route\b|\bon\s*way\b/.test(norm)) {
               return;
             }
@@ -5006,7 +5540,7 @@
                   </div>
                 </td>
                 <td class="col-customer"><input type="text" class="cell-edit" data-stage-field="customer" list="dlCustomers" value="${escapeHtml(r.customer)}" placeholder="Customer Name" style="min-width:210px;" /></td>
-                <td><input type="text" class="cell-edit" data-stage-field="tech" list="dlTechnicians" value="${escapeHtml(r.tech)}" placeholder="Tech" style="max-width:74px;" /></td>
+                <td><input type="text" class="cell-edit cell-mono" data-stage-field="tech" list="dlTechnicians" value="${escapeHtml(r.tech)}" placeholder="Tech" style="max-width:74px;" /></td>
                 <td class="num-col col-compact"><input type="number" step="0.25" min="0" class="cell-edit cell-hours" data-stage-field="techHours" value="${formatHoursDisplay(r.techHours)}" /></td>
                 <td><input type="text" class="cell-edit" data-stage-field="owner" list="dlOwners" value="${escapeHtml(r.owner)}" placeholder="Agent" style="max-width:110px;" /></td>
                 <td><input type="date" class="cell-edit cell-date" data-stage-field="dateCreated" value="${escapeHtml(r.dateCreated)}" /></td>
@@ -5105,7 +5639,6 @@
       }
 
       function authorizeBatch(mode = 'ALL') {
-        // mode: 'ALL' | 'SELECTED' | 'UPDATES_ONLY' | 'NEW_ONLY'
         if (state.stagingRows.length === 0) return;
 
         let addedCount = 0;
@@ -5189,7 +5722,7 @@
       }
 
       /* ======================================================================
-         PLANNED FINISH SYNC DROPZONE & MATCHING ENGINE (BY REQUEST NO)
+         PLANNED FINISH SYNC DROPZONE & MATCHING ENGINE (REQUEST TASKS)
          ====================================================================== */
       function renderPfMappingControls() {
         const bar = els.pfMappingBar;
@@ -5228,8 +5761,8 @@
 
         bar.innerHTML = `
           <div class="mapping-bar-header">
-            <span><strong>Schedule Sheet Column Mapping</strong> — Detected header on row ${state.pfHeaderRowIdx + 1}:</span>
-            <span>Matches Request No, updates Planned Finish, and separates multi-tech names &amp; hours</span>
+            <span><strong>Request Tasks Column Mapping</strong> — Detected header on row ${state.pfHeaderRowIdx + 1}:</span>
+            <span>Matches Request No, updates Planned Finish, and separates multi-tech initials &amp; hours</span>
           </div>
           ${itemsHtml}`;
       }
@@ -5246,10 +5779,10 @@
           const formattedReq = reqIdx >= 0 ? formatRequestNo(row[reqIdx]) : '';
           if (!formattedReq) continue;
 
-          const firstName = hasTechCol ? formatTechInitials(row[resIdx]) : '';
+          const techInitials = hasTechCol ? formatTechInitials(row[resIdx]) : '';
           const rowHours = hasHoursCol ? parseHoursInput(row[hrsIdx]) : 0;
 
-          if (!firstName && (!hasHoursCol || rowHours === 0)) continue;
+          if (!techInitials && (!hasHoursCol || rowHours === 0)) continue;
 
           const key = formattedReq.toLowerCase();
           if (validReqKeys && !validReqKeys.has(key)) {
@@ -5271,10 +5804,10 @@
           const agg = aggByReq.get(key);
           agg.entryCount += 1;
 
-          if (firstName) {
-            const techKey = firstName.toLowerCase();
+          if (techInitials) {
+            const techKey = techInitials.toLowerCase();
             if (!agg.techHoursMap.has(techKey)) {
-              agg.techOrder.push(firstName);
+              agg.techOrder.push(techInitials);
               agg.techHoursMap.set(techKey, 0);
             }
             if (hasHoursCol) {
@@ -5292,8 +5825,8 @@
             agg.hoursListStr = '';
           } else if (agg.techOrder.length > 0) {
             agg.hoursListStr = agg.techOrder
-              .map(name => {
-                const val = agg.techHoursMap.get(name.toLowerCase()) || 0;
+              .map(code => {
+                const val = agg.techHoursMap.get(code.toLowerCase()) || 0;
                 return String(Math.round(val * 100) / 100);
               })
               .join(', ');
@@ -5370,7 +5903,7 @@
           matchedTickets.forEach(ticket => {
             const currentPf = normalizeDateValue(ticket.plannedFinish);
             const targetPf = entry.newPlannedFinish || currentPf;
-            const currentTech = formatMultiTechList(ticket.tech);
+            const currentTech = String(ticket.tech || '').trim();
             const targetTech = entry.newTech || currentTech;
             const currentHoursStr = formatHoursDisplay(ticket.techHours);
             const targetHoursStr = entry.newHours !== '' ? entry.newHours : currentHoursStr;
@@ -5492,7 +6025,7 @@
             }
             if (item.techChanged && item.newTech) {
               ticket.tech = formatMultiTechList(item.newTech);
-              ticket.tech.split(',').forEach(name => learnDropdownValue('technicians', name.trim()));
+              ticket.tech.split(',').forEach(code => learnDropdownValue('technicians', code.trim()));
             }
             if (item.hoursChanged && item.newHours !== '') {
               ticket.techHours = normalizeHoursField(item.newHours);
@@ -5517,7 +6050,7 @@
 
       function loadPfWorksheetData(aoa) {
         if (!Array.isArray(aoa) || aoa.length === 0) {
-          showToast('Schedule spreadsheet appears empty.', 'warning');
+          showToast('Request Tasks spreadsheet appears empty.', 'warning');
           return;
         }
         state.pfRawRows = aoa;
@@ -5576,15 +6109,15 @@
               showToast('SheetJS library unavailable offline. Please drop a .CSV file or reconnect.', 'warning');
             }
           } catch (err) {
-            console.error('Schedule spreadsheet parse error:', err);
-            showToast('Could not parse schedule spreadsheet. Verify format and try again.', 'warning');
+            console.error('Request Tasks spreadsheet parse error:', err);
+            showToast('Could not parse Request Tasks spreadsheet. Verify format and try again.', 'warning');
           }
         };
         reader.readAsArrayBuffer(file);
       }
 
       /* ======================================================================
-         TECHNICIAN & WORK HOURS SYNC DROPZONE (RESOURCE ID & SUMMED WORK HOURS BY REQUEST NO)
+         TECHNICIAN & WORK HOURS SYNC DROPZONE (REQUEST TASK CLOCKINGS)
          ====================================================================== */
       function findRequestIdColumnIndex(headers, aoa = [], headerRowIdx = 0) {
         let bestIdx = -1;
@@ -5611,7 +6144,6 @@
 
         if (bestIdx !== -1) return bestIdx;
 
-        // Data-driven fallback: find the column whose values match existing Request Nos in the ledger
         const ledgerReqs = new Set(
           state.tickets
             .map(t => formatRequestNo(t.requestNo).toLowerCase())
@@ -5656,12 +6188,10 @@
         if (candidates.length === 0) return -1;
         candidates.sort((a, b) => b.rank - a.rank);
 
-        // If an explicit "Resource ID Description" header is present, prioritize it directly
         if (candidates[0].rank >= 5) {
           return candidates[0].idx;
         }
 
-        // Otherwise prefer a candidate column whose sample data values contain alphabetic technician names rather than numeric codes or Yes/No flags
         const maxSampleRow = Math.min(aoa.length, headerRowIdx + 25);
         for (const cand of candidates) {
           let alphaSamples = 0;
@@ -5743,8 +6273,8 @@
 
         bar.innerHTML = `
           <div class="mapping-bar-header">
-            <span><strong>Dispatch Sheet Column Mapping</strong> — Detected header on row ${state.techHeaderRowIdx + 1}:</span>
-            <span>Pulls Technician first name &amp; sums Work Hours per Request No</span>
+            <span><strong>Request Task Clockings Column Mapping</strong> — Detected header on row ${state.techHeaderRowIdx + 1}:</span>
+            <span>Pulls Technician initials &amp; sums Work Hours per Request No</span>
           </div>
           ${itemsHtml}`;
       }
@@ -5854,7 +6384,7 @@
               <td colspan="9" style="text-align:center; padding:14px; color:var(--text-muted); line-height:1.5;">
                 <div>${state.techAlreadyCurrentCount > 0 || state.techUnmatchedCount > 0
                   ? `No new Technician or Work Hours changes needed (${notes.join(', ')}).`
-                  : 'No matching Request Nos found between this dispatch sheet and your active tickets.'}</div>
+                  : 'No matching Request Nos found between this clockings sheet and your active tickets.'}</div>
                 <div style="font-size:0.72rem; color:#94a3b8; margin-top:4px; font-family:var(--font-mono);">${escapeHtml(diagMsg)}</div>
               </td>
             </tr>`;
@@ -5864,7 +6394,7 @@
         els.techStagingTbody.innerHTML = rows
           .map(r => {
             const entryPill = r.entryCount > 1
-              ? `<span class="dup-badge" style="background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.4); color:#7dd3fc;" title="Summed across ${r.entryCount} dispatch rows for ${escapeHtml(r.requestNo)}">${r.entryCount} rows</span>`
+              ? `<span class="dup-badge" style="background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.4); color:#7dd3fc;" title="Summed across ${r.entryCount} clocking rows for ${escapeHtml(r.requestNo)}">${r.entryCount} rows</span>`
               : '';
             return `
               <tr data-tech-match-id="${escapeHtml(r.techMatchId)}">
@@ -5876,7 +6406,7 @@
                 <td class="col-customer">${escapeHtml(r.customer || '—')}</td>
                 <td><span style="color:var(--text-secondary);">${escapeHtml(r.currentTech || '(Blank)')}</span></td>
                 <td>
-                  <input type="text" class="cell-edit" data-tech-field="newTech" list="dlTechnicians" value="${escapeHtml(r.newTech)}" style="${r.techChanged ? 'color:#34d399; font-weight:700;' : 'color:var(--text-secondary);'} min-width:110px; max-width:165px;" />
+                  <input type="text" class="cell-edit cell-mono" data-tech-field="newTech" list="dlTechnicians" value="${escapeHtml(r.newTech)}" style="${r.techChanged ? 'color:#34d399; font-weight:700;' : 'color:var(--text-secondary);'} min-width:85px; max-width:140px;" />
                 </td>
                 <td class="num-col col-compact"><span class="cell-mono" style="color:var(--text-secondary);">${escapeHtml(r.currentHours)}</span></td>
                 <td class="num-col col-compact">
@@ -5918,7 +6448,7 @@
             const cleanTech = formatMultiTechList(item.newTech);
             if (cleanTech) {
               ticket.tech = cleanTech;
-              cleanTech.split(',').forEach(name => learnDropdownValue('technicians', name.trim()));
+              cleanTech.split(',').forEach(code => learnDropdownValue('technicians', code.trim()));
             }
             if (item.hasHoursCol || item.hoursChanged) {
               ticket.techHours = normalizeHoursField(item.newHours);
@@ -5943,12 +6473,11 @@
 
       function loadTechWorksheetData(aoa) {
         if (!Array.isArray(aoa) || aoa.length === 0) {
-          showToast('Dispatch spreadsheet appears empty.', 'warning');
+          showToast('Request Task Clockings spreadsheet appears empty.', 'warning');
           return;
         }
         state.techRawRows = aoa;
 
-        // Scan up to 30 rows to locate the dispatch table header row reliably
         let bestIdx = detectHeaderRowIndex(aoa);
         const scanLimit = Math.min(aoa.length, 30);
         for (let r = 0; r < scanLimit; r++) {
@@ -5977,7 +6506,6 @@
           workHours: hrsIdx
         };
 
-        // Automatically open the Column Mapping bar if any required column could not be auto-detected
         if (reqIdx < 0 || resIdx < 0) {
           state.showTechMappingBar = true;
         }
@@ -6022,16 +6550,15 @@
               showToast('SheetJS library unavailable offline. Please drop a .CSV file or reconnect.', 'warning');
             }
           } catch (err) {
-            console.error('Dispatch spreadsheet parse error:', err);
-            showToast('Could not parse dispatch spreadsheet. Verify format and try again.', 'warning');
+            console.error('Request Task Clockings spreadsheet parse error:', err);
+            showToast('Could not parse Request Task Clockings spreadsheet. Verify format and try again.', 'warning');
           }
         };
         reader.readAsArrayBuffer(file);
       }
 
       /* ======================================================================
-         INVOICED / ACTUAL REVENUE SYNC DROPZONE
-         (SUM OF QTY TO INVOICE * SALES PRICE AMOUNT/BASE + INVOICED/CLOSED STATUS)
+         INVOICED / ACTUAL REVENUE SYNC DROPZONE (CUSTOMER ORDER LINES)
          ====================================================================== */
       function findQtyToInvoiceColumnIndex(headers) {
         let bestIdx = -1;
@@ -6170,7 +6697,7 @@
 
         bar.innerHTML = `
           <div class="mapping-bar-header">
-            <span><strong>Invoice Sheet Column Mapping</strong> — Detected header on row ${state.invHeaderRowIdx + 1}:</span>
+            <span><strong>Customer Order Lines Column Mapping</strong> — Detected header on row ${state.invHeaderRowIdx + 1}:</span>
             <span>Computes Σ (Qty to Invoice × Sales Price Amount/Base) &amp; sets Invoiced Y/N = Yes when Status is Invoiced/Closed</span>
           </div>
           ${itemsHtml}`;
@@ -6321,7 +6848,7 @@
               <td colspan="8" style="text-align:center; padding:14px; color:var(--text-muted); line-height:1.5;">
                 <div>${state.invAlreadyCurrentCount > 0 || state.invUnmatchedCount > 0
                   ? `No new Actual Revenue or Invoiced Y/N changes needed (${notes.join(', ')}).`
-                  : 'No matching Request IDs found between this invoice sheet and your active tickets.'}</div>
+                  : 'No matching Request IDs found between this sales sheet and your active tickets.'}</div>
                 <div style="font-size:0.72rem; color:#94a3b8; margin-top:4px; font-family:var(--font-mono);">${escapeHtml(diagMsg)}</div>
               </td>
             </tr>`;
@@ -6331,7 +6858,7 @@
         els.invStagingTbody.innerHTML = rows
           .map(r => {
             const linePill = r.lineCount > 1
-              ? `<span class="dup-badge" style="background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.4); color:#7dd3fc;" title="Summed across ${r.lineCount} invoice lines for ${escapeHtml(r.requestNo)}">${r.lineCount} lines</span>`
+              ? `<span class="dup-badge" style="background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.4); color:#7dd3fc;" title="Summed across ${r.lineCount} sales lines for ${escapeHtml(r.requestNo)}">${r.lineCount} lines</span>`
               : '';
             const invPill = r.invChanged
               ? `<span class="invoiced-toggle-btn invoiced-Yes" style="cursor:default;" title="Status '${escapeHtml(r.matchedStatusLabel)}' sets Invoiced Y/N to Yes">${escapeHtml(r.currentInvoiced)} → Yes</span>`
@@ -6407,7 +6934,7 @@
 
       function loadInvWorksheetData(aoa) {
         if (!Array.isArray(aoa) || aoa.length === 0) {
-          showToast('Invoice spreadsheet appears empty.', 'warning');
+          showToast('Customer Order Lines spreadsheet appears empty.', 'warning');
           return;
         }
         state.invRawRows = aoa;
@@ -6486,8 +7013,8 @@
               showToast('SheetJS library unavailable offline. Please drop a .CSV file or reconnect.', 'warning');
             }
           } catch (err) {
-            console.error('Invoice spreadsheet parse error:', err);
-            showToast('Could not parse invoice spreadsheet. Verify format and try again.', 'warning');
+            console.error('Customer Order Lines spreadsheet parse error:', err);
+            showToast('Could not parse Customer Order Lines spreadsheet. Verify format and try again.', 'warning');
           }
         };
         reader.readAsArrayBuffer(file);
@@ -6561,7 +7088,7 @@
               r.requestNo,
               r.billingType || '',
               r.customer,
-              r.tech,
+              formatMultiTechList(r.tech),
               formatHoursDisplay(r.techHours),
               r.owner,
               r.dateCreated,
@@ -6631,7 +7158,7 @@
               r.requestNo,
               r.billingType || '',
               r.customer,
-              r.tech,
+              formatMultiTechList(r.tech),
               formatHoursDisplay(r.techHours),
               r.owner,
               r.dateCreated,
@@ -6692,11 +7219,12 @@
               truckDown: normalizeTruckDownValue(t.truckDown),
               requestNo: formatRequestNo(t.requestNo),
               billingType: normalizeBillingTypeValue(t.billingType),
+              tech: formatMultiTechList(t.tech),
               invoiced: normalizeInvoicedValue(t.invoiced, t.status)
             }));
             if (Array.isArray(parsed.customers)) state.customers = parsed.customers;
             if (Array.isArray(parsed.technicians) && parsed.technicians.length > 0) {
-              state.technicians = parsed.technicians;
+              state.technicians = parsed.technicians.map(c => formatTechInitials(c)).filter(Boolean);
             }
             if (Array.isArray(parsed.owners)) state.owners = parsed.owners;
             syncDropdownsFromTickets();
@@ -7019,6 +7547,7 @@
           state.filterTech = 'ALL';
           state.filterTruckDownOnly = false;
           state.filterBillingType = 'ALL';
+          state.filterPlannedMonth = 'ALL';
           state.columnFilters = {};
           els.filterSearch.value = '';
           els.filterStatus.value = 'ALL';
@@ -7028,12 +7557,38 @@
           renderTable();
         });
 
+        // Interactive Month Selection in Visualization Slot 3 (Actual Rev by Planned Finish Month)
+        if (els.vizSlot3Body) {
+          els.vizSlot3Body.addEventListener('click', (e) => {
+            if (e.target.closest('#btnClearVizMonth')) {
+              state.filterPlannedMonth = 'ALL';
+              renderTable();
+              return;
+            }
+            const colGroup = e.target.closest('.viz-month-col[data-month-ym]');
+            if (!colGroup) return;
+            const ym = colGroup.getAttribute('data-month-ym');
+            state.filterPlannedMonth = state.filterPlannedMonth === ym ? 'ALL' : ym;
+            renderTable();
+          });
+        }
+
+        if (els.vizSlot3Badge) {
+          els.vizSlot3Badge.addEventListener('click', () => {
+            if (state.filterPlannedMonth !== 'ALL') {
+              state.filterPlannedMonth = 'ALL';
+              renderTable();
+            }
+          });
+        }
+
         // Header Data Portability & Modal Actions
-        els.btnManualSave.addEventListener('click', handleManualSave);
-        els.btnPullLatest.addEventListener('click', pullLatestVersion);
-        els.btnCopyExcel.addEventListener('click', copyTableForExcel);
-        els.btnExportCsv.addEventListener('click', exportCsv);
-        els.btnBackupJson.addEventListener('click', backupJson);
+        if (els.btnManualSave) els.btnManualSave.addEventListener('click', handleManualSave);
+        if (els.btnPullLatest) els.btnPullLatest.addEventListener('click', pullLatestVersion);
+        if (els.btnSyncVisuals) els.btnSyncVisuals.addEventListener('click', handleSyncVisuals);
+        if (els.btnCopyExcel) els.btnCopyExcel.addEventListener('click', copyTableForExcel);
+        if (els.btnExportCsv) els.btnExportCsv.addEventListener('click', exportCsv);
+        if (els.btnBackupJson) els.btnBackupJson.addEventListener('click', backupJson);
 
         if (els.btnRestoreJson && els.fileRestoreInput) {
           els.btnRestoreJson.addEventListener('click', () => {
@@ -7094,7 +7649,7 @@
           }
         });
 
-        // Excel / CSV Dropzone & Staging Controls
+        // Freshdesk Tickets Dropzone & Staging Controls
         els.btnBrowseExcel.addEventListener('click', (e) => {
           e.stopPropagation();
           els.fileExcelInput.value = '';
@@ -7145,7 +7700,7 @@
           }
         });
 
-        // Planned Finish Sync Dropzone & Staging Controls
+        // Request Tasks Dropzone & Staging Controls
         els.btnBrowsePfExcel.addEventListener('click', (e) => {
           e.stopPropagation();
           els.filePfExcelInput.value = '';
@@ -7260,7 +7815,7 @@
           els.pfStagingPanel.classList.remove('open');
         });
 
-        // Technician Sync Dropzone & Staging Controls
+        // Request Task Clockings Dropzone & Staging Controls
         els.btnBrowseTechExcel.addEventListener('click', (e) => {
           e.stopPropagation();
           els.fileTechExcelInput.value = '';
@@ -7381,7 +7936,7 @@
           els.techStagingPanel.classList.remove('open');
         });
 
-        // Invoiced / Actual Revenue Sync Dropzone & Staging Controls
+        // Customer Order Lines Dropzone & Staging Controls
         els.btnBrowseInvExcel.addEventListener('click', (e) => {
           e.stopPropagation();
           els.fileInvExcelInput.value = '';
@@ -7542,6 +8097,8 @@
               row[field] = parseCurrencyInput(e.target.value);
             } else if (field === 'ticketNo') {
               row.ticketNo = cleanIdString(e.target.value);
+            } else if (field === 'tech') {
+              row.tech = formatMultiTechList(e.target.value);
             } else if (field === 'owner') {
               row.owner = formatAgentFirstName(e.target.value);
             } else {
